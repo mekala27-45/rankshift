@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rankshift · Retrieval review</title>
+<style>
+*{box-sizing:border-box}body{background:#f6f5ef;color:#172d2f;margin:auto;max-width:1140px;padding:0 5% 60px;font:16px/1.5 system-ui}
+nav,header,.row,.tools{display:flex;align-items:center;gap:16px;flex-wrap:wrap}nav,header{justify-content:space-between}
+nav{border-bottom:1px solid #b1bdb6;padding:20px 0;font-weight:700}nav b{font: bold 23px Georgia}a{color:inherit}
+h1{font:clamp(38px,6vw,70px)/1.04 Georgia;letter-spacing:-.04em;max-width:680px;margin:12px 0}
+header{padding:42px 0 30px}small,th,label,output{font: bold 12px/1.6 monospace;letter-spacing:.04em;text-transform:uppercase}
+article{background:#123738;color:white;padding:clamp(18px,4vw,38px);border-radius:14px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:14px}
+strong{display:block;font:36px Georgia;font-variant-numeric:tabular-nums}
+#strip{display:flex;height:22px;border-radius:4px;overflow:hidden;margin:24px 0 12px}
+#strip i{transition:width .2s}.legend{display:flex;gap:20px;flex-wrap:wrap;font-size:14px}
+#policy{padding:22px 0;border-bottom:1px solid #b1bdb6}output{padding:7px 12px;background:#f8d3bd;color:#722400;border-radius:5px}
+input,select,button,.upload{font:14px system-ui;color:inherit;background:white;border:1px solid #99aaa4;border-radius:6px;padding:9px;max-width:100%}
+input[type=number]{width:86px}button,.upload{cursor:pointer;background:#123738;color:white;text-transform:none}
+.upload:focus-within{outline:3px solid #da692f}#file{position:absolute;opacity:0;width:1px;height:1px}
+.tools{margin:25px 0 16px}.scroll{overflow:auto;max-height:455px}table{width:100%;border-collapse:collapse;text-align:right;font:14px monospace}
+td,th{padding:12px 8px;white-space:nowrap;border-bottom:1px solid #d5dcd7}th{position:sticky;top:0;background:#e6eae4;z-index:1}td:first-child,th:first-child{text-align:left}
+.track{min-width:100px;width:30%;background:linear-gradient(90deg,transparent 49.8%,#a3afa9 50%,transparent 50.2%)}
+.track div{height:11px;position:relative}tr:hover{background:#fff}details{margin-top:20px}summary{cursor:pointer}#error{color:#912907}
+</style>
+<nav><b>▥ Rankshift</b><a href="https://github.com/mekala27-45/rankshift">Source ↗</a></nav>
+<main><header><div><small id="source"></small><h1>Which queries got worse?</h1></div>
+<div class="row"><label class="upload">Load pairs<input type="file" id="file" accept=".json"></label><button id="reset">Reset</button></div></header>
+<div id="error" role="alert"></div>
+<article aria-live="polite"><div class="stats" id="stats"></div>
+<div id="strip" aria-hidden="true"></div><div class="legend" id="legend"></div>
+<p id="interval"></p></article>
+<section id="policy"><div class="row"><label>Loss ≥ <input id="limit" type="number" min="0.001" max="1" step="0.001" value="0.100"></label>
+<label>Allowed count <input id="budget" type="number" min="0" value="0"></label><output id="decision"></output></div>
+<div id="summary"></div></section>
+<div class="tools"><select id="filter" aria-label="Outcome"><option>Losses</option><option>Over threshold</option><option>Wins</option><option>Ties</option><option>All</option></select>
+<input id="search" aria-label="Query ID" placeholder="Find query ID"><span id="count"></span><button id="save">Export full audit ↓</button></div>
+<div class="scroll" tabindex="0" role="region" aria-label="Paired scores"><table><thead><tr><th>Query</th><th>Base</th><th>New</th><th>Change</th><th class="track">−1 to +1</th><th>Flag</th></tr></thead><tbody></tbody></table></div>
+<details><summary>Method and file format</summary><p>Higher scores are better. The sample compares base and fine-tuned encoder nDCG@10 on Hardcase. Each query has equal weight. The interval resamples entire groups with replacement 2,000 times. Few independent groups can make intervals unreliable. The loss rule is illustrative and checks only the count of large losses.</p>
+<p>Load a JSON array up to 2 MB with 1 to 10,000 rows. Example <code>[{"id":"q1","group":"g1","base":0.8,"candidate":0.5}]</code>. Omit group for independent queries. Files stay in this browser. <a href="sample.json">Sample data</a></p></details></main>
+<script type="module">
+import {audit} from './audit.mjs'
+const $ = s => document.querySelector(s)
+const fmt = x => (x>0?'+':'')+x.toFixed(4)
+const make = (tag,text) => {const el=document.createElement(tag);el.textContent=text;return el}
+let data, report, label
+function render() {
+  const r=report
+  $('#source').textContent=label+' / '+r.total+' queries'
+  $('#stats').replaceChildren(...[['Baseline',r.base.toFixed(4)],['Candidate',r.candidate.toFixed(4)],['Mean change',fmt(r.change)],['Lost all credit',r.lostAll]].map(([k,v])=>{
+    const d=make('div','');d.append(make('small',k),make('strong',v));return d
+  }))
+  $('#strip').replaceChildren();$('#legend').replaceChildren()
+  for (const [key,color] of [['losses','#ffab81'],['ties','#c4d4cc'],['wins','#67e4c3']]) {
+    const bar=make('i','');bar.style.background=color;bar.style.width=100*r[key]/r.total+'%'
+    $('#strip').append(bar)
+    const item=make('span',r[key]+' '+key);item.style.color=color;$('#legend').append(item)
+  }
+  $('#interval').textContent=r.interval?'95% bootstrap interval for mean change   '+r.interval.map(fmt).join(' to ')+'   ·   '+r.groups+' groups':'Only one group. No interval available.'
+  $('#decision').textContent=r.decision+' · '+r.severe+' flagged'
+  $('#decision').style.background=r.severe>r.budget?'#f8d3bd':'#aeefda'
+  $('#summary').textContent=r.losses?'Largest loss on query '+r.rows[0].id+' ('+fmt(r.rows[0].delta)+')':'No observed losses.'
+  table()
+}
+function table(){
+  if(!report)return
+  const list=report.rows.filter(r=>[r.delta<0,r.severe,r.delta>0,r.delta===0,true][$('#filter').selectedIndex]&&r.id.includes($('#search').value))
+  $('#count').textContent=list.length+' matching'
+  $('tbody').replaceChildren(...list.map(r=>{
+    const tr=make('tr',''),td=make('td',''),bar=make('div','')
+    td.className='track'
+    bar.style.width=50*Math.abs(r.delta)+'%'
+    bar.style.left=(50+50*Math.min(0,r.delta))+'%'
+    bar.style.background=r.delta<0?'#b74711':'#007d68'
+    td.append(bar)
+    tr.append(...[r.id,r.base.toFixed(4),r.candidate.toFixed(4),fmt(r.delta)].map(x=>make('td',x)),td,make('td',r.severe?'Review':''))
+    return tr
+  }))
+}
+function update(next=data,name=label){
+  try {
+    report=audit(next,$('#limit').valueAsNumber,$('#budget').valueAsNumber)
+    data=next;label=name;$('#error').textContent='';$('#save').disabled=false;render()
+  } catch(e){$('#error').textContent=e.message+'. Last valid results shown.';$('#save').disabled=true}
+}
+async function reset(){
+  $('#limit').value='0.100';$('#budget').value=0;$('#search').value='';$('#filter').selectedIndex=0
+  try {update(await (await fetch('./sample.json')).json(),'Hardcase · nDCG@10')}
+  catch {$('#error').textContent='Sample unavailable. Load a local JSON file.'}
+}
+$('#file').onchange=async e=>{
+  const file=e.target.files[0];if(!file)return
+  e.target.value=''
+  try {
+    if(file.size>2000000)throw Error()
+    const next=JSON.parse(await file.text())
+    $('#search').value='';update(next,'Local scores')
+  }catch{$('#error').textContent='Expected valid JSON up to 2 MB. Last valid results shown.'}
+}
+$('#reset').onclick=reset
+$('#limit').onchange=$('#budget').onchange=()=>update()
+$('#search').oninput=$('#filter').onchange=table
+$('#save').onclick=()=>{
+  if(!report)return
+  const a=make('a','');a.download='audit.json'
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}))
+  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
+reset()
+</script></html>
