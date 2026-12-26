@@ -1,37 +1,54 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Rankshift · Retrieval review</title>
-<style>
-*{box-sizing:border-box}body{background:#f6f5ef;color:#172d2f;margin:auto;max-width:1140px;padding:0 5% 60px;font:16px/1.5 system-ui}
-nav,header,.row,.tools{display:flex;align-items:center;gap:16px;flex-wrap:wrap}nav,header{justify-content:space-between}
-nav{border-bottom:1px solid #b1bdb6;padding:20px 0;font-weight:700}nav b{font: bold 23px Georgia}a{color:inherit}
-h1{font:clamp(38px,6vw,70px)/1.04 Georgia;letter-spacing:-.04em;max-width:680px;margin:12px 0}
-header{padding:42px 0 30px}small,th,label,output{font: bold 12px/1.6 monospace;letter-spacing:.04em;text-transform:uppercase}
-article{background:#123738;color:white;padding:clamp(18px,4vw,38px);border-radius:14px}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:14px}
-strong{display:block;font:36px Georgia;font-variant-numeric:tabular-nums}
-#strip{display:flex;height:22px;border-radius:4px;overflow:hidden;margin:24px 0 12px}
-#strip i{transition:width .2s}.legend{display:flex;gap:20px;flex-wrap:wrap;font-size:14px}
-#policy{padding:22px 0;border-bottom:1px solid #b1bdb6}output{padding:7px 12px;background:#f8d3bd;color:#722400;border-radius:5px}
-input,select,button,.upload{font:14px system-ui;color:inherit;background:white;border:1px solid #99aaa4;border-radius:6px;padding:9px;max-width:100%}
-input[type=number]{width:86px}button,.upload{cursor:pointer;background:#123738;color:white;text-transform:none}
-.upload:focus-within{outline:3px solid #da692f}#file{position:absolute;opacity:0;width:1px;height:1px}
-.tools{margin:25px 0 16px}.scroll{overflow:auto;max-height:455px}table{width:100%;border-collapse:collapse;text-align:right;font:14px monospace}
-td,th{padding:12px 8px;white-space:nowrap;border-bottom:1px solid #d5dcd7}th{position:sticky;top:0;background:#e6eae4;z-index:1}td:first-child,th:first-child{text-align:left}
-.track{min-width:100px;width:30%;background:linear-gradient(90deg,transparent 49.8%,#a3afa9 50%,transparent 50.2%)}
-.track div{height:11px;position:relative}tr:hover{background:#fff}details{margin-top:20px}summary{cursor:pointer}#error{color:#912907}
+<style>*{box-sizing:border-box}
+:root{color-scheme:dark;--ink:#eef3ff;--muted:#a8b5ce;--line:#2a374e;--mint:#61ecd0;--rose:#ff9488;--panel:#111c31}
+body{margin:auto;background:#080f20;color:var(--ink);font:15px/1.55 system-ui;padding:0 4vw 60px;max-width:1440px}
+nav,header,.row,.tools,.legend,.controls{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+nav,header,.controls{justify-content:space-between}
+nav{padding:18px 0;border-bottom:1px solid var(--line)}nav b{font-size:21px;letter-spacing:-.05em}
+nav b:before{content:"";display:inline-block;width:19px;height:17px;background:repeating-linear-gradient(90deg,var(--mint) 0 4px,transparent 4px 7px);transform:skew(-20deg);margin-right:12px}
+a{color:var(--mint)}header{padding:32px 0 24px}h1{font-size:clamp(30px,4.4vw,58px);letter-spacing:-.06em;line-height:1.12;margin:8px 0}
+small,th,label,output,.legend,#count{font:600 12px/1.6 ui-monospace,Consolas,monospace;color:var(--muted);letter-spacing:.05em;text-transform:uppercase}
+.workspace{display:grid;grid-template-columns:minmax(0,2.4fr) minmax(275px,1fr);border:1px solid var(--line);border-radius:18px;overflow:hidden;background:var(--panel)}
+article,aside{padding:clamp(16px,2.3vw,32px);min-width:0}aside{background:#15223b;border-left:1px solid var(--line)}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}strong{display:block;font:500 clamp(23px,2.4vw,37px)/1.4 ui-monospace,monospace;letter-spacing:-.05em}
+#strip{display:flex;height:6px;border-radius:8px;overflow:hidden;margin:20px 0 8px}
+#interval,#summary,#caption,#position{font-size:13px;color:var(--muted);margin:9px 0 0}
+#plot{display:flex;align-items:stretch;height:176px;gap:2px;background:linear-gradient(transparent 49.6%,#73819d 49.6% 50.4%,transparent 50.4%),repeating-linear-gradient(#24334b 0 1px,transparent 1px 25%);margin:20px 0 4px}
+#plot button{position:relative;flex:1;min-width:0;padding:0;border:none;border-radius:0;background:transparent}
+#plot button[aria-pressed=true]{background:#ffffff20;box-shadow:inset 0 -3px white}
+#plot button:hover{background:#ffffff14}#plot i{position:absolute;left:6%;width:88%;border-radius:2px}
+#inspect{margin:8px 0 0;font-size:25px;overflow-wrap:anywhere;letter-spacing:-.03em}
+#compare{font:15px/1.7 monospace;margin:12px 0 18px}.controls button{font-size:17px;padding:4px 13px}
+#policy{border-top:1px solid #394b68;padding-top:16px;margin-top:18px}#policy label{display:grid;gap:4px}
+output{background:#f8d3bd;color:#342432;padding:6px 10px;border-radius:6px}
+input,button,select,.upload{max-width:100%;font:14px system-ui;border-radius:8px;padding:10px 13px;border:1px solid #3a4b67;color:var(--ink);background:#14223b}
+input[type=number]{width:92px}button,.upload,summary{cursor:pointer}button:hover,select:hover{border-color:var(--mint)}
+.upload,#save{background:var(--mint);color:#082725;text-transform:none;font-weight:650}
+:focus-visible,.upload:focus-within{outline:3px solid #ffdd85;outline-offset:2px}#file{position:absolute;opacity:0;width:1px;height:1px}
+.tools{margin:26px 0 14px}#save{margin-left:auto}#search{width:165px}
+.scroll{overflow:auto;max-height:450px}table{border-collapse:collapse;width:100%;text-align:right;font:14px monospace}
+td,th{padding:13px 10px;white-space:nowrap;border-bottom:1px solid var(--line)}th{position:sticky;top:0;background:var(--panel);z-index:1}
+td:first-child,th:first-child{text-align:left}.track{width:30%;min-width:95px;background:linear-gradient(90deg,transparent 49.6%,#576683 50%,transparent 50.4%)}.track div{height:9px;position:relative}
+tr:hover{background:#182741}details{margin-top:22px;color:var(--muted)}#error{color:var(--rose)}#summary{overflow-wrap:anywhere}
+@media(max-width:880px){.workspace{grid-template-columns:1fr}aside{border-left:0;border-top:1px solid var(--line)}#plot{height:140px;gap:1px}#save{margin-left:0}}
+@media(max-width:580px){.stats{grid-template-columns:1fr 1fr}.tools,.row{gap:8px}.legend{gap:9px}#search{width:130px}.tools>*{flex:auto}#plot{gap:0}nav{padding:10px 0}}
 </style>
-<nav><b>▥ Rankshift</b><a href="https://github.com/mekala27-45/rankshift">Source ↗</a></nav>
+<nav><b>Rankshift</b><a href="https://github.com/mekala27-45/rankshift">Source ↗</a></nav>
 <main><header><div><small id="source"></small><h1>Which queries got worse?</h1></div>
 <div class="row"><label class="upload">Load pairs<input type="file" id="file" accept=".json"></label><button id="reset">Reset</button></div></header>
 <div id="error" role="alert"></div>
-<article aria-live="polite"><div class="stats" id="stats"></div>
+<div class="workspace"><article><div class="stats" id="stats"></div>
 <div id="strip" aria-hidden="true"></div><div class="legend" id="legend"></div>
-<p id="interval"></p></article>
+<div id="plot" role="group" aria-label="Score change by query"></div>
+<div id="caption">Loading paired scores…</div><p id="interval"></p></article>
+<aside><div class="controls"><small>Query inspector</small><div class="row"><button id="prev" aria-label="Previous query">←</button><button id="next" aria-label="Next query">→</button></div></div>
+<div aria-live="polite"><h2 id="inspect"></h2><div id="compare"></div><div id="position"></div></div>
 <section id="policy"><div class="row"><label>Loss ≥ <input id="limit" type="number" min="0.001" max="1" step="0.001" value="0.100"></label>
 <label>Allowed count <input id="budget" type="number" min="0" value="0"></label><output id="decision"></output></div>
-<div id="summary"></div></section>
-<div class="tools"><select id="filter" aria-label="Outcome"><option>Losses</option><option>Over threshold</option><option>Wins</option><option>Ties</option><option>All</option></select>
+<div id="summary"></div></section></aside></div>
+<div class="tools"><select id="filter" aria-label="Outcome"><option>Losses</option><option>Flagged</option><option>Wins</option><option>Ties</option><option>All</option></select>
 <input id="search" aria-label="Query ID" placeholder="Find query ID"><span id="count"></span><button id="save">Export full audit ↓</button></div>
 <div class="scroll" tabindex="0" role="region" aria-label="Paired scores"><table><thead><tr><th>Query</th><th>Base</th><th>New</th><th>Change</th><th class="track">−1 to +1</th><th>Flag</th></tr></thead><tbody></tbody></table></div>
 <details><summary>Method and file format</summary><p>Higher scores are better. The sample compares base and fine-tuned encoder nDCG@10 on Hardcase. Each query has equal weight. The interval resamples entire groups with replacement 2,000 times. Few independent groups can make intervals unreliable. The loss rule is illustrative and checks only the count of large losses.</p>
@@ -41,7 +58,7 @@ import {audit} from './audit.mjs'
 const $ = s => document.querySelector(s)
 const fmt = x => (x>0?'+':'')+x.toFixed(4)
 const make = (tag,text) => {const el=document.createElement(tag);el.textContent=text;return el}
-let data, report, label
+let data, report, label, selected, visible=[]
 function render() {
   const r=report
   $('#source').textContent=label+' / '+r.total+' queries'
@@ -60,16 +77,61 @@ function render() {
   $('#summary').textContent=r.losses?'Largest loss on query '+r.rows[0].id+' ('+fmt(r.rows[0].delta)+')':'No observed losses.'
   table()
 }
+function inspect(index, focus=false){
+  const total=visible.length
+  $('#prev').disabled=$('#next').disabled=total<2
+  $('#plot').replaceChildren()
+  if(!total){
+    $('#inspect').textContent='No matching queries'
+    $('#compare').textContent=$('#position').textContent=''
+    $('#caption').textContent='Try another outcome or clear the query ID.'
+    return
+  }
+  const i=(index+total)%total, row=visible[i]
+  selected=row.id
+  $('#inspect').textContent='Query '+row.id
+  $('#compare').textContent=row.base.toFixed(4)+' → '+row.candidate.toFixed(4)+'  ('+fmt(row.delta)+')'
+  $('#compare').style.color=row.delta<0?'var(--rose)':row.delta>0?'var(--mint)':'var(--ink)'
+  $('#position').textContent=(i+1)+' of '+total+' · '+(row.severe?'Flagged for review':'Within loss threshold')
+  const start=Math.floor(i/32)*32, block=visible.slice(start,start+32)
+  const scale=Math.max(0.01,...block.map(r=>Math.abs(r.delta)))
+  $('#caption').textContent='Queries '+(start+1)+'–'+(start+block.length)+' of '+total+' · Scale ±'+scale.toFixed(3)+' · Select a bar to inspect'
+  block.forEach((r,k)=>{
+    const b=make('button',''), bar=make('i',''), active=start+k===i
+    b.title='Query '+r.id+' · '+fmt(r.delta)
+    b.setAttribute('aria-label',b.title)
+    b.setAttribute('aria-pressed',String(active))
+    b.tabIndex=active?0:-1
+    const height=Math.abs(r.delta)*48/scale
+    bar.style.height='max(2px,'+height+'%)'
+    bar.style.top=(r.delta>0?50-height:50)+'%'
+    bar.style.background=r.delta<0?'var(--rose)':r.delta>0?'var(--mint)':'#9aaec7'
+    b.append(bar)
+    b.onclick=()=>inspect(start+k,true)
+    b.onkeydown=e=>{
+      if(['ArrowLeft','ArrowRight'].includes(e.key)){
+        e.preventDefault()
+        inspect(i+(e.key==='ArrowLeft'?-1:1),true)
+      }
+    }
+    $('#plot').append(b)
+    if(active&&focus)b.focus({preventScroll:true})
+  })
+}
+$('#prev').onclick=()=>inspect(visible.findIndex(r=>r.id===selected)-1)
+$('#next').onclick=()=>inspect(visible.findIndex(r=>r.id===selected)+1)
 function table(){
   if(!report)return
   const list=report.rows.filter(r=>[r.delta<0,r.severe,r.delta>0,r.delta===0,true][$('#filter').selectedIndex]&&r.id.includes($('#search').value))
+  visible=list
+  inspect(Math.max(0,list.findIndex(r=>r.id===selected)))
   $('#count').textContent=list.length+' matching'
   $('tbody').replaceChildren(...list.map(r=>{
     const tr=make('tr',''),td=make('td',''),bar=make('div','')
     td.className='track'
     bar.style.width=50*Math.abs(r.delta)+'%'
     bar.style.left=(50+50*Math.min(0,r.delta))+'%'
-    bar.style.background=r.delta<0?'#b74711':'#007d68'
+    bar.style.background=r.delta<0?'var(--rose)':'var(--mint)'
     td.append(bar)
     tr.append(...[r.id,r.base.toFixed(4),r.candidate.toFixed(4),fmt(r.delta)].map(x=>make('td',x)),td,make('td',r.severe?'Review':''))
     return tr
@@ -78,6 +140,7 @@ function table(){
 function update(next=data,name=label){
   try {
     report=audit(next,$('#limit').valueAsNumber,$('#budget').valueAsNumber)
+    if(data!==next)selected=null
     data=next;label=name;$('#error').textContent='';$('#save').disabled=false;render()
   } catch(e){$('#error').textContent=e.message+'. Last valid results shown.';$('#save').disabled=true}
 }

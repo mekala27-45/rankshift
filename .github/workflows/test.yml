@@ -23,3 +23,6 @@ jobs:
           node -e 'console.log(JSON.stringify({pairs:require("./sample.json")}))' > /tmp/request.json
           curl -fsS -H 'Content-Type: application/json' --data-binary @/tmp/request.json http://127.0.0.1:4173/audit > /tmp/result.json
           node -e 'const r=require("/tmp/result.json");require("node:assert/strict").equal(r.severe,9)'
+          google-chrome --headless --disable-gpu --virtual-time-budget=4000 --dump-dom http://127.0.0.1:4173/ > /tmp/ui.html
+          grep -q 'Query 729' /tmp/ui.html
+          grep -q '21 matching' /tmp/ui.html
