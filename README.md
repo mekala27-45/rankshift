@@ -270,3 +270,25 @@ document IDs, so use synthetic or public identifiers for shared reports.
 rescoring, including ties. Another case checks deterministic selection
 from 2,001 missing judgments. The original release rule uses observed
 judgments only. Multiple hypothetical changes cannot be added together.
+
+## Does the verdict depend on one group?
+
+Set the allowed count to 8 with a loss threshold of 0.10. Open **Leave one
+group out** and step through the omitted query IDs. The full sample stays
+on HOLD. Removing one group at a time changed that decision in 9 of 247
+cases. The mean change stayed positive in every case, from +0.01351 to
++0.01642. A positive average and a stable release decision answer different
+questions.
+
+Run `node cli.mjs sample.json 0.10 8 inventory.json` and inspect
+`leaveOneOut.cases`. Each hypothetical removal keeps the count budget fixed,
+recomputes the query-weighted mean, and subtracts the group's guaranteed and
+possible losses. Raw runs retain the tie-aware decision rule. One group
+alone leaves no valid comparison, so the diagnostic returns null.
+
+Prefix and suffix sums avoid rescoring the runs or subtracting a large
+omitted contribution from a rounded total. Sorting the cases costs
+O(G log G) after one pass over the rows for G groups. The export grows
+linearly with G. This is a sensitivity check, not permission to exclude a
+group or a probability of future failure. Use `node --test influence.test.mjs`
+to compare with direct filtering and raw rescoring.

@@ -1,4 +1,4 @@
-import {audit, inventoryIndex, isSevere} from './audit.mjs'
+import {audit, inventoryIndex, isSevere, leaveOneOut} from './audit.mjs'
 
 // A run score is an ordering key. Preserve its decimal digits even if two
 // different values round to the same binary64 number. Never expand exponents.
@@ -188,18 +188,21 @@ export function auditComparison(comparison, threshold, budget) {
   report.inventorySource = comparison.inventorySource
   if (report.inventorySource === 'judgments') report.coverage = null
   const sensitive = []
-  let guaranteed = 0
+  const certain = new Set()
   for (const {id, base, candidate} of evidence) {
     const best = candidate.high - base.low
     const worst = candidate.low - base.high
-    if (isSevere(best, report.threshold)) guaranteed++
+    if (isSevere(best, report.threshold)) certain.add(id)
     else if (isSevere(worst, report.threshold)) sensitive.push({id, worst, best})
   }
+  const guaranteed = certain.size
   const possible = guaranteed + sensitive.length
   const verdict = guaranteed > report.budget ? 'HOLD' :
     possible > report.budget ? 'REVIEW' : 'WITHIN BUDGET'
-  return {...report, expectedDecision:report.decision, decision:verdict, cutoff:k, evidence, review:comparison.review,
+  const result = {...report, expectedDecision:report.decision, decision:verdict, cutoff:k, evidence, review:comparison.review,
     tiePolicy:{guaranteed, possible, sensitive}}
+  result.leaveOneOut = leaveOneOut(result, certain, new Set(sensitive.map(x=>x.id)))
+  return result
 }
 
 export function auditRuns({qrels, baseline, candidate, k, threshold, budget, inventory}) {

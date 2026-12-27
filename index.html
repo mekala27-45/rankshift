@@ -57,6 +57,9 @@ textarea{display:block;width:100%;margin-top:6px;height:10rem;background:#070f1b
 #case h3{flex:1 1 240px;min-width:0}
 .scenario{font-size:13px;color:var(--muted)}
 #actual{color:var(--mint)}#simulated{color:#ffda86}
+#influence{border-bottom:1px solid var(--line);padding:18px 0;overflow-wrap:anywhere}
+#influence summary{color:var(--mint);font-weight:650}
+#omitted{font:16px/1.6 ui-monospace,monospace}
 </style>
 <nav><b>Rankshift</b><a href="https://github.com/mekala27-45/rankshift">Source ↗</a></nav>
 <main><header><div><small id="source"></small><h1>Which queries got worse?</h1></div>
@@ -88,6 +91,13 @@ textarea{display:block;width:100%;margin-top:6px;height:10rem;background:#070f1b
 <label>Allowed count <input id="budget" type="number" min="0" value="0"></label><output id="decision"></output></div>
 <div id="summary"></div>
 <div id="tiePolicy" role="status" hidden></div></section></aside></div>
+<details id="influence" hidden>
+  <summary id="impactTitle"></summary>
+  <p>Leave out one whole group at a time. The loss threshold and allowed count stay fixed. Decision changes come first, then the largest shifts in mean score. This diagnostic leaves the full audit unchanged.</p>
+  <p role="status" id="omitted"></p>
+  <div class="row"><button id="prevGroup">Previous group</button><button id="nextGroup">Next group</button></div>
+  <p id="members"></p>
+</details>
 <section id="queue" hidden aria-labelledby="queueTitle">
   <div class="row"><h2 id="queueTitle">Which missing judgment matters most?</h2><small id="queueCount"></small></div>
   <p id="assumption"></p>
@@ -170,7 +180,29 @@ $('#cross').onclick=()=>{
   $('#shift').value=Math.ceil(report.traffic.breakEven*1000)/10
   drawMix()
 }
+function showInfluence(){
+  const study=report.leaveOneOut
+  $('#influence').hidden=!study
+  if(!study)return
+  const {flips,cases}=study
+  $('#impactTitle').textContent='Leave one group out · decision changes in '+flips+' of '+cases.length+' cases'
+  let cursor=0
+  function show(index){
+    cursor=(index+cases.length)%cases.length
+    const c=cases[cursor]
+    const count=c.guaranteed===c.possible?c.guaranteed:c.guaranteed+' to '+c.possible
+    $('#omitted').textContent=(cursor+1)+' / '+cases.length+' · Without group '+c.group+
+      ' · '+c.remaining+' queries · mean '+fmt(c.change)+' · '+count+' flagged · '+c.decision
+    const ids=report.rows.filter(r=>r.group===c.group).map(r=>r.id)
+    $('#members').textContent='Omitted query IDs · '+ids.slice(0,12).join(', ')+
+      (ids.length>12?' and '+(ids.length-12)+' more in the export':'')
+  }
+  $('#prevGroup').onclick=()=>show(cursor-1)
+  $('#nextGroup').onclick=()=>show(cursor+1)
+  show(0)
+}
 function render() {
+  showInfluence()
   showReview()
   drawMix()
   const r=report
@@ -304,6 +336,7 @@ function table(){
 let generation=0, ready=false
 function lock(message){
   ready=false
+  $('#influence').hidden=true
   $('#error').textContent=message
   $('#save').disabled=true
   $('#tiePolicy').hidden=true

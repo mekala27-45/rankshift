@@ -33,7 +33,7 @@ export function audit(input, threshold = 0.1, budget = 0, inventory = undefined)
   const count = fn => rows.filter(fn).length
   const losses = count(r => r.delta < 0), wins = count(r => r.delta > 0)
   const severe = count(r => r.severe)
-  return {
+  const report = {
     coverage, total: rows.length, groups: clusters.size, base: mean('base'), candidate: mean('candidate'),
     change: mean('delta'), wins, losses, ties: rows.length - wins - losses,
     lostAll: count(r => r.base > 0 && r.candidate === 0),
@@ -41,6 +41,8 @@ export function audit(input, threshold = 0.1, budget = 0, inventory = undefined)
     interval: bootstrap([...clusters.values()]), threshold, budget, severe,
     decision: severe > budget ? 'HOLD' : 'WITHIN BUDGET', rows
   }
+  report.leaveOneOut = leaveOneOut(report)
+  return report
 }
 
 // Sample entire groups with replacement. Preserve unequal group sizes in the denominator.
@@ -155,4 +157,47 @@ function reconcile(rows, inventory) {
 // Allow a rounding error at the inclusive loss boundary.
 export function isSevere(delta, threshold) {
   return delta < 0 && -delta >= threshold * (1 - 8 * Number.EPSILON)
+}
+
+// Remove each whole group once. Keep the policy fixed and the full audit intact.
+// Prefix and suffix sums avoid subtracting a dominant group from the total.
+export function leaveOneOut(report, guaranteedIds, uncertainIds) {
+  if (report.groups < 2) return null
+  const blocks = new Map()
+  let guaranteed = 0, possible = 0
+  for (const row of report.rows) {
+    const block = blocks.get(row.group) ??
+      {group:row.group, count:0, sum:0, guaranteed:0, possible:0}
+    const certain = guaranteedIds ? guaranteedIds.has(row.id) : row.severe
+    if (certain) {
+      block.guaranteed++
+      guaranteed++
+    }
+    if (certain || uncertainIds?.has(row.id)) {
+      block.possible++
+      possible++
+    }
+    block.count++
+    block.sum += row.delta
+    blocks.set(row.group, block)
+  }
+  const list = [...blocks.values()]
+  const suffix = Array(list.length + 1).fill(0)
+  for (let i=list.length-1; i>=0; i--) suffix[i] = suffix[i+1] + list[i].sum
+  let prefix = 0, flips = 0
+  const cases = list.map((b,i)=>{
+    const remaining = report.total - b.count
+    const change = (prefix + suffix[i+1]) / remaining
+    prefix += b.sum
+    const low = guaranteed - b.guaranteed, high = possible - b.possible
+    const decision = low > report.budget ? 'HOLD' :
+      high > report.budget ? 'REVIEW' : 'WITHIN BUDGET'
+    const flipped = decision !== report.decision
+    if (flipped) flips++
+    return {group:b.group, remaining, change, guaranteed:low, possible:high, decision, flipped}
+  })
+  cases.sort((a,b)=>Number(b.flipped)-Number(a.flipped) ||
+    Math.abs(b.change-report.change)-Math.abs(a.change-report.change) ||
+    compareId(a.group,b.group))
+  return {flips,cases}
 }

@@ -34,6 +34,19 @@ function exercise(){
       check(get('estimate').textContent.includes('-0.0135'),'saturation')
       check(get('decision').textContent.includes('HOLD'),'policy changed')
       check(get('source').textContent.includes('inventory matched'),'sample coverage')
+      get('budget').value=8
+      get('budget').onchange()
+      get('influence').open=true
+      check(get('impactTitle').textContent.includes('9 of 247'),'group sensitivity')
+      check(get('omitted').textContent.includes('WITHIN BUDGET'),'first flip')
+      get('prevGroup').click()
+      check(get('omitted').textContent.includes('247 / 247'),'group wrap')
+      get('nextGroup').click()
+      check(get('omitted').textContent.startsWith('1 / 247'),'next group')
+      check(get('decision').textContent.includes('HOLD'),'diagnostic changed verdict')
+      check(doc.documentElement.scrollWidth<=doc.documentElement.clientWidth,'group overflow')
+      get('budget').value=0
+      get('budget').onchange()
       const upload=async text=>{
         get('file').onchange({target:{files:[{size:100,text}]}})
         await new Promise(resolve=>setTimeout(resolve,10))
@@ -42,6 +55,7 @@ function exercise(){
       const old=new Promise(resolve=>{finish=resolve})
       await upload(()=>old)
       check(get('save').disabled,'pending export')
+      check(get('influence').hidden,'stale group report')
       await upload(()=>'{')
       check(get('save').disabled,'invalid export')
       get('budget').onchange()
@@ -50,6 +64,7 @@ function exercise(){
       await upload(()=>JSON.stringify({pairs,inventory:[['fresh','missing']]}))
       check(get('error').textContent.includes('1 missing'),'lost inventory error')
       await upload(()=>JSON.stringify(pairs))
+      check(get('influence').hidden,'single group')
       finish('[]')
       await new Promise(resolve=>setTimeout(resolve,10))
       check(get('source').textContent.includes('inventory unchecked'),'unverified coverage')
