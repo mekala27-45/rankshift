@@ -1,8 +1,9 @@
+import {parseJSON} from './input.mjs'
 import { readFile } from 'node:fs/promises'
 import { auditRuns } from './retrieval.mjs'
 import { audit } from './audit.mjs'
 
-const files = new Map([['/retrieval.mjs','retrieval.mjs'], ['/', 'index.html'], ['/audit.mjs','audit.mjs'], ['/sample.json','sample.json'], ['/inventory.json','inventory.json']])
+const files = new Map([['/input.mjs','input.mjs'],['/retrieval.mjs','retrieval.mjs'], ['/', 'index.html'], ['/audit.mjs','audit.mjs'], ['/sample.json','sample.json'], ['/inventory.json','inventory.json']])
 export async function handle(req, res) {
   res.setHeader('X-Content-Type-Options', 'nosniff')
   res.setHeader('Cache-Control', 'no-store')
@@ -21,7 +22,7 @@ export async function handle(req, res) {
       if (bytes > 2000000) return res.writeHead(413).end()
       chunks.push(chunk)
     }
-    const input = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+    const input = parseJSON(Buffer.concat(chunks))
     const {pairs, threshold, budget, inventory} = input
     const report = req.url === '/runs' ? auditRuns(input) : audit(pairs, threshold, budget, inventory)
     res.setHeader('Content-Type', 'application/json')

@@ -56,7 +56,7 @@ function exercise(){
       get('budget').value=0
       get('budget').onchange()
       const upload=async text=>{
-        get('file').onchange({target:{files:[{size:100,text}]}})
+        get('file').onchange({target:{files:[{size:100,arrayBuffer:async()=>new TextEncoder().encode(await text()).buffer}]}})
         await new Promise(resolve=>setTimeout(resolve,10))
       }
       let finish
@@ -65,6 +65,11 @@ function exercise(){
       check(get('save').disabled,'pending export')
       check(get('influence').hidden,'stale group report')
       check(get('swaps').hidden,'stale distribution')
+      const broken=new File(['[{"id":"',new Uint8Array([255]),'","base":1,"candidate":1}]'],'broken.json')
+      get('file').onchange({target:{files:[broken]}})
+      for(let i=0;i<50&&!get('error').textContent.includes('UTF-8');i++)
+        await new Promise(resolve=>setTimeout(resolve,10))
+      check(get('error').textContent.includes('UTF-8')&&get('save').disabled,'bad UTF-8')
       await upload(()=>'{')
       check(get('save').disabled,'invalid export')
       get('budget').onchange()

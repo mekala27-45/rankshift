@@ -1,3 +1,5 @@
+import {wellFormed} from './input.mjs'
+
 /** Paired, query-weighted retrieval audit. Scores must be in [0, 1]. */
 export function audit(input, threshold = 0.1, budget = 0, inventory = undefined) {
   if (!Array.isArray(input) || !input.length || input.length > 10000)
@@ -7,7 +9,7 @@ export function audit(input, threshold = 0.1, budget = 0, inventory = undefined)
     throw Error('Expected a threshold in (0,1] and a nonnegative integer budget')
 
   const seen = new Set(), clusters = new Map()
-  const valid = x => typeof x === 'string' && x.trim() === x && x.length > 0 && x.length <= 128
+  const valid = x => typeof x === 'string' && wellFormed(x) && x.trim() === x && x.length > 0 && x.length <= 128
   const rows = input.map((item, index) => {
     const {id, group = id, base, candidate} = item ?? {}
     if (!valid(id) || !valid(group) || seen.has(id) ||
@@ -124,7 +126,7 @@ export function inventoryIndex(inventory) {
     if (!Array.isArray(ids) || !ids.length || ids.length + expected.size > 10000)
       throw Error('Invalid inventory group or too many queries')
     for (const id of ids) {
-      if (typeof id !== 'string' || !id || id.length > 128 || id !== id.trim() || expected.has(id))
+      if (typeof id !== 'string' || !wellFormed(id) || !id || id.length > 128 || id !== id.trim() || expected.has(id))
         throw Error('Invalid or duplicate inventory ID')
       expected.set(id, index)
     }

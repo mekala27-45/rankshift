@@ -324,3 +324,18 @@ of absolute group totals.
 Run `node --test randomization.test.mjs`. With NumPy and SciPy installed,
 `python3 compare_swaps.py` reproduced all 72 small exact comparisons using
 [SciPy paired permutations](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.permutation_test.html).
+
+### Keep query identities intact
+
+Use UTF-8 for files and requests. The browser upload and both scoring
+commands accept at most 2,000,000 bytes per file. HTTP accepts that many
+bytes for the whole request. The CLI checks the open file and reads at most
+one extra byte to detect growth. An invalid input stops the comparison
+before a report can be exported.
+
+A decoder that substitutes U+FFFD for a malformed byte can make different
+IDs look identical. In `node --test input.test.mjs`, all 128 malformed
+ID pairs matched under replacement decoding. Strict decoding rejected all
+128. A correctly encoded U+FFFD remains valid, including when an HTTP chunk
+splits a multibyte character. A file repaired by another program before
+upload cannot be distinguished from intentionally encoded text.

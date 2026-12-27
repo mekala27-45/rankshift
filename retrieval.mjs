@@ -1,3 +1,4 @@
+import {wellFormed} from './input.mjs'
 import {audit, inventoryIndex, isSevere, leaveOneOut} from './audit.mjs'
 
 // A run score is an ordering key. Preserve its decimal digits even if two
@@ -31,6 +32,7 @@ function compareScores(a, b) {
 function parse(text, name, judgments=false) {
   if (typeof text!=='string' || text.length>2000000 || new TextEncoder().encode(text).length>2000000)
     throw Error(name+' must be text up to 2 MB')
+  if(!wellFormed(text))throw Error(name+' contains invalid Unicode')
   const queries=new Map()
   let tag, count=0
   for(const [index,raw] of text.split(/\r?\n/).entries()){
