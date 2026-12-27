@@ -292,3 +292,35 @@ O(G log G) after one pass over the rows for G groups. The export grows
 linearly with G. This is a sensitivity check, not permission to exclude a
 group or a probability of future failure. Use `node --test influence.test.mjs`
 to compare with direct filtering and raw rescoring.
+
+## Could swapping the system labels produce a change this large?
+
+Open **Group swaps** and move the slider to inspect the absolute mean
+changes. Each group swaps as a unit. This preserves query weights even
+when groups differ in size. The histogram uses square-root bar heights
+to keep rare outcomes visible. The export contains the counts.
+
+On the 300-query sample, 58 of 247 groups have a nonzero total change.
+18 of 9,999 sampled assignments reached or exceeded the observed absolute
+mean change of 0.01514. The corrected two-sided estimate is
+(18 + 1) / (9,999 + 1) = **0.0019**. The full verdict stays HOLD at a loss
+threshold of 0.10 and a budget of eight. Evidence for a mean difference
+does not resolve the nine individual losses.
+
+This test assumes independent groups and exchangeable system labels within
+each group under the null. Raw runs use expected scores across ties.
+Overlapping groups, a selected test set or repeated model selection can
+invalidate the interpretation. A small p-value does not estimate rollout risk.
+
+The algorithm negates whole group totals, skipping zero totals because either
+sign gives the same statistic. It enumerates every assignment through 16
+active groups. Above that, a Park-Miller generator seeded with 20261226
+draws up to 9,999 assignments with a cap of four million sign choices.
+For 10,000 active groups this leaves 400 draws and a minimum estimate of
+1/401. Treat sampled results as approximate. The comparison allows a
+roundoff margin of machine epsilon times (active groups + 1) times the sum
+of absolute group totals.
+
+Run `node --test randomization.test.mjs`. With NumPy and SciPy installed,
+`python3 compare_swaps.py` reproduced all 72 small exact comparisons using
+[SciPy paired permutations](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.permutation_test.html).

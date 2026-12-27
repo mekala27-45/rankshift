@@ -38,6 +38,7 @@ export function audit(input, threshold = 0.1, budget = 0, inventory = undefined)
     change: mean('delta'), wins, losses, ties: rows.length - wins - losses,
     lostAll: count(r => r.base > 0 && r.candidate === 0),
     traffic: frontier([...clusters.values()], rows.length, mean('delta')),
+    randomization: pairedRandomization([...clusters.values()], rows.length),
     interval: bootstrap([...clusters.values()]), threshold, budget, severe,
     decision: severe > budget ? 'HOLD' : 'WITHIN BUDGET', rows
   }
@@ -200,4 +201,40 @@ export function leaveOneOut(report, guaranteedIds, uncertainIds) {
     Math.abs(b.change-report.change)-Math.abs(a.change-report.change) ||
     compareId(a.group,b.group))
   return {flips,cases}
+}
+
+// Paired randomization under exchangeable system labels. A swap negates a
+// whole block sum, so large groups retain their original query weight.
+function pairedRandomization(blocks, total) {
+  const gains = blocks.map(b => b.sum).filter(x => x !== 0)
+  const active = gains.length
+  const exact = active <= 16
+  const draws = exact ? 2 ** active : Math.min(9999, Math.floor(4000000 / active))
+  const limit = gains.reduce((s,x) => s + Math.abs(x), 0)
+  const observed = Math.abs(gains.reduce((s,x) => s + x, 0))
+  // Include ties despite roundoff in the order of signed additions.
+  const tolerance = Number.EPSILON * (active + 1) * limit
+  const bins = Array.from({length:24}, () => ({count:0, extreme:0}))
+  let extreme = 0
+  const seed = 20261226
+  let state = seed
+  for (let d=0; d<draws; d++) {
+    let sum = 0
+    for (let i=0; i<active; i++) {
+      // Park-Miller generator. The product stays within exact integer range.
+      if (!exact) state = (state * 16807) % 2147483647
+      const swap = exact ? (d & (1 << i)) !== 0 : state > 1073741823
+      sum += swap ? -gains[i] : gains[i]
+    }
+    const magnitude = Math.abs(sum)
+    const bin = bins[limit ? Math.min(bins.length-1, Math.floor(magnitude/limit*bins.length)) : 0]
+    bin.count++
+    if (magnitude >= observed - tolerance) {
+      bin.extreme++
+      extreme++
+    }
+  }
+  return {method:exact?'exact':'sampled', active, draws, extreme,
+    seed:exact?null:seed, p:exact?extreme/draws:(extreme+1)/(draws+1),
+    observed:observed/total, maximum:limit/total, bins}
 }

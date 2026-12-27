@@ -60,6 +60,14 @@ textarea{display:block;width:100%;margin-top:6px;height:10rem;background:#070f1b
 #influence{border-bottom:1px solid var(--line);padding:18px 0;overflow-wrap:anywhere}
 #influence summary{color:var(--mint);font-weight:650}
 #omitted{font:16px/1.6 ui-monospace,monospace}
+#swaps{margin-top:16px;padding-top:12px;border-top:1px solid var(--line)}
+#swaps summary{color:var(--mint);cursor:pointer}
+#distribution{display:flex;gap:3px;align-items:end;height:96px;border-bottom:1px solid var(--muted)}
+#distribution i{flex:1;background:#8ca4d8}
+#distribution i.tail{background:var(--rose)}
+#distribution i.current{outline:2px solid white}
+#bin{width:100%;accent-color:var(--mint)}
+#swapReadout{display:block;overflow-wrap:anywhere}
 </style>
 <nav><b>Rankshift</b><a href="https://github.com/mekala27-45/rankshift">Source ↗</a></nav>
 <main><header><div><small id="source"></small><h1>Which queries got worse?</h1></div>
@@ -84,7 +92,18 @@ textarea{display:block;width:100%;margin-top:6px;height:10rem;background:#070f1b
 <div class="workspace"><article><div class="stats" id="stats"></div>
 <div id="strip" aria-hidden="true"></div><div class="legend" id="legend"></div>
 <div id="plot" role="group" aria-label="Score change by query"></div>
-<div id="caption">Loading paired scores…</div><p id="interval"></p></article>
+<div id="caption">Loading paired scores…</div><p id="interval"></p>
+<details id="swaps">
+ <summary id="swapTitle"></summary>
+ <p id="swapResult"></p>
+ <p>Swap the two systems within whole groups. The bars count absolute mean changes on a square-root scale. Peach marks bins containing results at least as extreme as observed.</p>
+ <div id="distribution" aria-hidden="true"></div>
+ <div class="axis"><span>0</span><span id="maxSwap"></span></div>
+ <label for="bin">Explore the 24 ranges</label>
+ <input id="bin" type="range" min="0" max="23" step="1">
+ <output for="bin" id="swapReadout" aria-live="polite"></output>
+ <p>This assumes independent groups and exchangeable system labels under the null. It tests the mean, not the release budget. Raw runs use expected scores across ties.</p>
+</details></article>
 <aside><div class="controls"><small>Query inspector</small><div class="row"><button id="prev" aria-label="Previous query">←</button><button id="next" aria-label="Next query">→</button></div></div>
 <div aria-live="polite"><h2 id="inspect"></h2><div id="compare"></div><div id="position"></div><div id="bounds"></div></div>
 <section id="policy"><div class="row"><label>Loss ≥ <input id="limit" type="number" min="0.001" max="1" step="0.001" value="0.100"></label>
@@ -201,7 +220,38 @@ function showInfluence(){
   $('#nextGroup').onclick=()=>show(cursor+1)
   show(0)
 }
+function showSwaps(){
+  const r=report.randomization
+  const sampled=r.method==='sampled'
+  $('#swaps').hidden=false
+  $('#swapTitle').textContent='Group swaps · '+r.method+' two-sided p = '+Number(r.p.toPrecision(4))
+  $('#swapResult').textContent=r.active+' groups with nonzero totals. '+r.extreme+' of '+r.draws+
+    (sampled?' sampled swaps':' possible assignments')+' reached an absolute mean change of '+
+    r.observed.toPrecision(5)+' or more.'+(sampled?' The estimate adds one to both counts.':'')
+  const peak=Math.max(...r.bins.map(b=>b.count))
+  const bars=r.bins.map(b=>{
+    const el=make('i','')
+    if(b.extreme)el.classList.add('tail')
+    el.style.height=(100*Math.sqrt(b.count/peak))+'%'
+    return el
+  })
+  $('#distribution').replaceChildren(...bars)
+  $('#maxSwap').textContent=r.maximum.toPrecision(5)
+  const slider=$('#bin')
+  slider.value=r.maximum?Math.min(23,Math.floor(24*r.observed/r.maximum)):0
+  slider.disabled=!r.maximum
+  slider.oninput=()=>{
+    const i=slider.valueAsNumber, b=r.bins[i]
+    bars.forEach((el,j)=>el.classList.toggle('current',i===j))
+    const edge=n=>(n*r.maximum/24).toPrecision(4)
+    const label=edge(i)+' to '+edge(i+1)+' · '+b.count+' total · '+b.extreme+' at least as extreme'
+    $('#swapReadout').textContent=label
+    slider.setAttribute('aria-valuetext',label)
+  }
+  slider.oninput()
+}
 function render() {
+  showSwaps()
   showInfluence()
   showReview()
   drawMix()
@@ -336,6 +386,7 @@ function table(){
 let generation=0, ready=false
 function lock(message){
   ready=false
+  $('#swaps').hidden=true
   $('#influence').hidden=true
   $('#error').textContent=message
   $('#save').disabled=true

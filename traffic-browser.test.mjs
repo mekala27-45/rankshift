@@ -24,6 +24,14 @@ function exercise(){
     try{
       check(get('estimate').textContent.includes('-0.0013'),'initial change')
       check(doc.documentElement.scrollWidth<=doc.documentElement.clientWidth,'page overflow')
+      get('swaps').open=true
+      check(get('swapTitle').textContent.includes('0.0019'),'sample estimate')
+      check(get('distribution').children.length===24,'distribution length')
+      get('bin').value=23
+      get('bin').dispatchEvent(new Event('input'))
+      check(get('distribution').lastChild.classList.contains('current'),'selected range')
+      check(get('swapReadout').textContent.includes('at least as extreme'),'range summary')
+      check(doc.documentElement.scrollWidth<=doc.documentElement.clientWidth,'swap overflow')
       get('observed').click()
       check(get('estimate').textContent.includes('+0.0151'),'observed')
       get('cross').click()
@@ -56,6 +64,7 @@ function exercise(){
       await upload(()=>old)
       check(get('save').disabled,'pending export')
       check(get('influence').hidden,'stale group report')
+      check(get('swaps').hidden,'stale distribution')
       await upload(()=>'{')
       check(get('save').disabled,'invalid export')
       get('budget').onchange()
@@ -65,6 +74,7 @@ function exercise(){
       check(get('error').textContent.includes('1 missing'),'lost inventory error')
       await upload(()=>JSON.stringify(pairs))
       check(get('influence').hidden,'single group')
+      check(get('swapTitle').textContent.includes('exact two-sided p = 1'),'single group p')
       finish('[]')
       await new Promise(resolve=>setTimeout(resolve,10))
       check(get('source').textContent.includes('inventory unchecked'),'unverified coverage')
