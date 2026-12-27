@@ -17,7 +17,7 @@ function exercise(){
   const get=id=>doc.getElementById(id)
   const check=(condition,msg)=>{if(!condition)throw Error(msg)}
   let attempts=0
-  const timer=setInterval(()=>{
+  const timer=setInterval(async()=>{
     if(!get('estimate')?.textContent && ++attempts<100)return
     clearInterval(timer)
     const status=document.querySelector('output')
@@ -33,6 +33,27 @@ function exercise(){
       get('shift').dispatchEvent(new Event('input'))
       check(get('estimate').textContent.includes('-0.0135'),'saturation')
       check(get('decision').textContent.includes('HOLD'),'policy changed')
+      check(get('source').textContent.includes('inventory matched'),'sample coverage')
+      const upload=async text=>{
+        get('file').onchange({target:{files:[{size:100,text}]}})
+        await new Promise(resolve=>setTimeout(resolve,10))
+      }
+      let finish
+      const old=new Promise(resolve=>{finish=resolve})
+      await upload(()=>old)
+      check(get('save').disabled,'pending export')
+      await upload(()=>'{')
+      check(get('save').disabled,'invalid export')
+      get('budget').onchange()
+      check(get('decision').textContent==='NO DECISION','stale verdict')
+      const pairs=[{id:'fresh',base:0,candidate:1}]
+      await upload(()=>JSON.stringify({pairs,inventory:[['fresh','missing']]}))
+      check(get('error').textContent.includes('1 missing'),'lost inventory error')
+      await upload(()=>JSON.stringify(pairs))
+      finish('[]')
+      await new Promise(resolve=>setTimeout(resolve,10))
+      check(get('source').textContent.includes('inventory unchecked'),'unverified coverage')
+      check(!get('save').disabled&&get('decision').textContent.includes('WITHIN BUDGET'),'recovery')
       status.textContent='passed'
     }catch(error){status.textContent=error.message}
   },25)

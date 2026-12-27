@@ -47,6 +47,7 @@ tr:hover{background:#182741}details{margin-top:22px;color:var(--muted)}#error{co
 <nav><b>Rankshift</b><a href="https://github.com/mekala27-45/rankshift">Source ↗</a></nav>
 <main><header><div><small id="source"></small><h1>Which queries got worse?</h1></div>
 <div class="row"><label class="upload">Load pairs<input type="file" id="file" accept=".json"></label><button id="reset">Reset</button></div></header>
+<details><summary>Check for missing queries</summary><p>Load a JSON object with pairs and inventory. The inventory is a list of groups, each containing the query IDs expected before scoring. A plain array checks only the pairs supplied.</p></details>
 <div id="error" role="alert"></div>
 <div class="workspace"><article><div class="stats" id="stats"></div>
 <div id="strip" aria-hidden="true"></div><div class="legend" id="legend"></div>
@@ -125,7 +126,7 @@ $('#cross').onclick=()=>{
 function render() {
   drawMix()
   const r=report
-  $('#source').textContent=label+' / '+r.total+' queries'
+  $('#source').textContent=label+' / '+r.total+' queries' + (r.coverage?' · inventory matched':' · inventory unchecked')
   $('#stats').replaceChildren(...[['Baseline',r.base.toFixed(4)],['Candidate',r.candidate.toFixed(4)],['Mean change',fmt(r.change)],['Lost all credit',r.lostAll]].map(([k,v])=>{
     const d=make('div','');d.append(make('small',k),make('strong',v));return d
   }))
@@ -201,33 +202,75 @@ function table(){
     return tr
   }))
 }
-function update(next=data,name=label){
+let generation=0, ready=false
+function lock(message){
+  ready=false
+  $('#error').textContent=message
+  $('#save').disabled=true
+  $('#decision').textContent='NO DECISION'
+  $('#decision').style.background='#f8d3bd'
+}
+function update(){
+  if(!ready)return
   try {
-    report=audit(next,$('#limit').valueAsNumber,$('#budget').valueAsNumber)
-    if(data!==next)selected=null
-    data=next;label=name;$('#error').textContent='';$('#save').disabled=false;render()
-  } catch(e){$('#error').textContent=e.message+'. Last valid results shown.';$('#save').disabled=true}
+    report=audit(data.pairs,$('#limit').valueAsNumber,$('#budget').valueAsNumber,data.inventory)
+    $('#error').textContent=''
+    $('#save').disabled=false
+    render()
+  } catch(e){
+    lock(e.message+'. Last valid results shown.')
+    ready=true // The input was valid. Allow the reviewer to repair the policy.
+  }
 }
-async function reset(){
+async function loadScores(read,name){
+  const ticket=++generation
+  lock('Checking scores…')
+  try{
+    const input=await read()
+    if(ticket!==generation)return
+    const next=Array.isArray(input)?{pairs:input}:input
+    if(!Array.isArray(input)&&!Array.isArray(next?.inventory))
+      throw Error('Supply a pairs array or a bundle with pairs and inventory')
+    // Never enable policy edits on a rejected import.
+    audit(next.pairs,0.1,0,next.inventory)
+    data=next
+    label=name
+    selected=null
+    $('#search').value=''
+    $('#filter').selectedIndex=0
+    ready=true
+    update()
+  }catch(e){
+    if(ticket===generation)lock(e.message+'. Load another file or reset. Previous results are inactive.')
+  }
+}
+function reset(){
   $('#shift').value=3
-  $('#limit').value='0.100';$('#budget').value=0;$('#search').value='';$('#filter').selectedIndex=0
-  try {update(await (await fetch('./sample.json')).json(),'Hardcase · nDCG@10')}
-  catch {$('#error').textContent='Sample unavailable. Load a local JSON file.'}
+  $('#limit').value='0.100'
+  $('#budget').value=0
+  loadScores(async()=>{
+    const [pairs,inventory]=await Promise.all(['sample','inventory'].map(async name=>{
+      const res=await fetch('./'+name+'.json')
+      if(!res.ok)throw Error('Sample unavailable')
+      return res.json()
+    }))
+    return {pairs,inventory}
+  },'Hardcase · nDCG@10')
 }
-$('#file').onchange=async e=>{
+$('#file').onchange=e=>{
   const file=e.target.files[0];if(!file)return
   e.target.value=''
-  try {
-    if(file.size>2000000)throw Error()
-    const next=JSON.parse(await file.text())
-    $('#search').value='';update(next,'Local scores')
-  }catch{$('#error').textContent='Expected valid JSON up to 2 MB. Last valid results shown.'}
+  loadScores(async()=>{
+    if(file.size>2000000)throw Error('File exceeds 2 MB')
+    try{return JSON.parse(await file.text())}
+    catch{throw Error('Expected valid JSON')}
+  },'Local scores')
 }
 $('#reset').onclick=reset
 $('#limit').onchange=$('#budget').onchange=()=>update()
 $('#search').oninput=$('#filter').onchange=table
 $('#save').onclick=()=>{
-  if(!report)return
+  if(!ready||!report||$('#save').disabled)return
   const a=make('a','');a.download='audit.json'
   a.href=URL.createObjectURL(new Blob([JSON.stringify({...report,scenario:stress(report,$('#shift').valueAsNumber/100)},null,2)],{type:'application/json'}))
   a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)

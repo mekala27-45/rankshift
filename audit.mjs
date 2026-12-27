@@ -1,5 +1,5 @@
 /** Paired, query-weighted retrieval audit. Scores must be in [0, 1]. */
-export function audit(input, threshold = 0.1, budget = 0) {
+export function audit(input, threshold = 0.1, budget = 0, inventory = undefined) {
   if (!Array.isArray(input) || !input.length || input.length > 10000)
     throw Error('Supply 1 to 10,000 paired scores')
   if (!(Number.isFinite(threshold) && threshold > 0 && threshold <= 1) ||
@@ -20,6 +20,8 @@ export function audit(input, threshold = 0.1, budget = 0) {
     return {id, group, base, candidate, delta, severe}
   }).sort((a,b) => compareId(a.id, b.id))
 
+  const coverage = inventory === undefined ? null : reconcile(rows, inventory)
+
   // Fix both accumulation order and the mapping from bootstrap draws to groups.
   for (const {group, delta} of rows) {
     const block = clusters.get(group) ?? {group, count: 0, sum: 0}
@@ -33,7 +35,7 @@ export function audit(input, threshold = 0.1, budget = 0) {
   const losses = count(r => r.delta < 0), wins = count(r => r.delta > 0)
   const severe = count(r => r.severe)
   return {
-    total: rows.length, groups: clusters.size, base: mean('base'), candidate: mean('candidate'),
+    coverage, total: rows.length, groups: clusters.size, base: mean('base'), candidate: mean('candidate'),
     change: mean('delta'), wins, losses, ties: rows.length - wins - losses,
     lostAll: count(r => r.base > 0 && r.candidate === 0),
     traffic: frontier([...clusters.values()], rows.length, mean('delta')),
@@ -108,4 +110,40 @@ export function stress(report, budget) {
     moved = end
   }
   return {budget, moved, change, transfers}
+}
+
+// Check a frozen partition independently of the score export. Group names can
+// change, but splitting or merging a group changes the bootstrap distribution.
+function reconcile(rows, inventory) {
+  if (!Array.isArray(inventory) || !inventory.length || inventory.length > 10000)
+    throw Error('Expected an inventory of 1 to 10,000 groups')
+  const expected = new Map()
+  for (const [index, ids] of inventory.entries()) {
+    if (!Array.isArray(ids) || !ids.length || ids.length + expected.size > 10000)
+      throw Error('Invalid inventory group or too many queries')
+    for (const id of ids) {
+      if (typeof id !== 'string' || !id || id.length > 128 || id !== id.trim() || expected.has(id))
+        throw Error('Invalid or duplicate inventory ID')
+      expected.set(id, index)
+    }
+  }
+  const forward = new Map(), reverse = new Map()
+  let extra = 0
+  for (const {id, group} of rows) {
+    if (!expected.has(id)) {
+      extra++
+      continue
+    }
+    const index = expected.get(id)
+    expected.delete(id)
+    if (forward.has(index) && forward.get(index) !== group)
+      throw Error('Inventory group was split')
+    if (reverse.has(group) && reverse.get(group) !== index)
+      throw Error('Inventory groups were merged')
+    forward.set(index, group)
+    reverse.set(group, index)
+  }
+  if (expected.size || extra)
+    throw Error('Inventory mismatch: ' + expected.size + ' missing, ' + extra + ' unexpected')
+  return {queries:rows.length, groups:inventory.length}
 }

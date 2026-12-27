@@ -37,7 +37,7 @@ This example deliberately exits **1** because nine losses reach the threshold. E
 [{"id":"q1","group":"topic-a","base":0.9,"candidate":0.7}]
 ```
 
-Supply 1 to 10,000 complete pairs with unique string IDs and finite scores in [0,1], higher is better. Group related queries together. An omitted group defaults to the query ID. Use distinct identifiers to prevent accidental grouping. Check the full query inventory upstream. A pair absent from both sides cannot be detected from this input alone.
+Supply 1 to 10,000 complete pairs with unique string IDs and finite scores in [0,1], higher is better. Group related queries together. An omitted group defaults to the query ID. Use distinct identifiers to prevent accidental grouping. Bare arrays have no independent denominator. Their reports carry `coverage: null`.
 
 The optional local HTTP service accepts `POST /audit` with `Content-Type: application/json` and a body containing `pairs`, optional `threshold` and optional `budget`. The browser and HTTP input limit is 2 MB. The server binds to loopback for local use. GitHub Pages hosts only the static experience.
 
@@ -91,3 +91,38 @@ is outside PATH. The tests skip locally when Chrome is unavailable.
 Background reading includes [BEIR](https://arxiv.org/abs/2104.08663) on
 retrieval across domains and [group robustness](https://arxiv.org/abs/1911.08731).
 The capped traffic experiment uses the published score pairs only.
+
+## Can a missing query change the decision?
+
+Yes. With an allowance of eight losses, the complete benchmark has nine
+and returns HOLD. Removing query 729 leaves eight and passes the same rule
+on an unchecked array. With the original inventory, all 300 single-query
+deletions were rejected before scoring, including that false pass.
+
+```sh
+node cli.mjs sample.json 0.10 8 inventory.json
+node --test inventory.test.mjs
+```
+
+The first command intentionally exits 1. A mismatch exits 2 without a
+report. The inventory is a compact copy of the Hardcase test groups linked
+above. Freeze groups independently before running either model. Generating
+them from surviving scores defeats the check. The check verifies membership
+and grouping, not score provenance or label quality.
+
+For browser import or POST /audit, send both fields together. The browser
+also accepts a bare array and labels it unchecked. The API accepts the
+existing pairs-only request. A supplied inventory must be valid.
+
+```json
+{"inventory":[["a","b"],["c"]],"pairs":[
+  {"id":"a","group":"fruit","base":1,"candidate":0.8},
+  {"id":"b","group":"fruit","base":0,"candidate":0.1},
+  {"id":"c","group":"tools","base":1,"candidate":1}
+]}
+```
+
+Two maps check that every expected group maps to exactly one observed
+group and vice versa. This allows label changes and reordered inputs while
+rejecting splits and merges in expected linear time. A failed upload
+disables export until another file or the sample loads successfully.
