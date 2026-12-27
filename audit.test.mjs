@@ -48,3 +48,28 @@ test('one large group outweighs a singleton and invalid candidate scores fail cl
   for(const candidate of [null,NaN,1.5]) assert.throws(()=>audit([{...small,candidate}]))
   assert.equal(audit([{...small,base:0.1+0.2,candidate:0.3}]).severe,0)
 })
+
+test('sparse arrays cannot silently dilute scores', () => {
+  assert.throws(() => audit([row,,]), /row 2/)
+})
+test('group exclusions agree with a direct rebuild of every sample slice', () => {
+  const {sensitivity: s} = audit(sample)
+  assert.equal(s.omissions.length,247)
+  for (const x of s.omissions) {
+    const kept = sample.filter(r => r.group !== x.group)
+    assert.equal(x.retained,kept.length)
+    const mean = kept.reduce((sum,r)=>sum+(r.candidate-r.base),0)/kept.length
+    assert.ok(Math.abs(mean-x.change)<1e-14)
+  }
+  assert.equal(s.low.change,Math.min(...s.omissions.map(x=>x.change)))
+  assert.equal(s.high.change,Math.max(...s.omissions.map(x=>x.change)))
+})
+test('a single cluster can reverse the mean, one group has no counterfactual', () => {
+  const gain = {id:'g',group:'a',base:0,candidate:1}
+  const loss = {id:'l',group:'b',base:0.25,candidate:0}
+  const r = audit([gain,loss,{...loss,id:'m'}])
+  assert.ok(r.change>0)
+  assert.deepEqual(r.sensitivity.low,{group:'a',retained:2,change:-0.25})
+  assert.deepEqual(r.sensitivity.high,{group:'b',retained:1,change:1})
+  assert.equal(audit([gain]).sensitivity,null)
+})

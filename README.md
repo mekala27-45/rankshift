@@ -12,6 +12,12 @@ I compared the base and fine-tuned retrieval models from [Hardcase](https://gith
 
 Try query **729**. Its score fell from 1.0000 to 0.6309. Query **452** fell from 0.1772 to zero. The last two columns overlap. These are observed ranking changes. The scores alone cannot explain why a document moved.
 
+## Does one group drive the result?
+
+Open the group selector and remove one topic at a time. The sample mean gain stays positive across all 247 omissions. Without group 221 it falls to +0.01351. Without group 197 it rises to +0.01642. Each leaves 299 queries. The test suite cross-checks every result by filtering the original pairs and recomputing the mean.
+
+The report includes `sensitivity.low`, `sensitivity.high` and `sensitivity.omissions`. A single group yields null because nothing would remain. Prefix and suffix sums compute the range in linear time after grouping. Each retained query receives equal weight. The range describes these particular exclusions, not a confidence interval. It cannot rule out sensitivity to several groups at once. Release decisions always use the full set.
+
 ## Run it
 
 Use Node.js 22 or later. No package install, API key or database is required.
