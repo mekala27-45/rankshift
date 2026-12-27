@@ -34,6 +34,15 @@ td:first-child,th:first-child{text-align:left}.track{width:30%;min-width:95px;ba
 tr:hover{background:#182741}details{margin-top:22px;color:var(--muted)}#error{color:var(--rose)}#summary{overflow-wrap:anywhere}
 @media(max-width:880px){.workspace{grid-template-columns:1fr}aside{border-left:0;border-top:1px solid var(--line)}#plot{height:140px;gap:1px}#save{margin-left:0}}
 @media(max-width:580px){.stats{grid-template-columns:1fr 1fr}.tools,.row{gap:8px}.legend{gap:9px}#search{width:130px}.tools>*{flex:auto}#plot{gap:0}nav{padding:10px 0}}
+#mix{display:grid;grid-template-columns:1fr 1.2fr;gap:clamp(18px,4vw,60px);padding:24px 0;border-block:1px solid var(--line);margin-top:24px}
+#mix>div{min-width:0}#mix h2{margin:6px 0;font-size:clamp(20px,2.2vw,29px);line-height:1.2}
+#mix p,#boundary,#transfers{color:var(--muted);font-size:14px}
+#mix svg{display:block;width:100%;background:repeating-linear-gradient(90deg,transparent 0 19.8%,#233049 19.8% 20%)}
+#shift{width:100%;accent-color:var(--mint);padding:0;height:36px;margin:0 0 10px}
+#estimate{font:600 20px/1.6 ui-monospace,monospace}
+.axis{display:flex;justify-content:space-between;color:var(--muted);font-size:12px;margin:4px 0 10px}
+#mix details{margin-top:10px}#transfers{max-height:160px;overflow:auto;overflow-wrap:anywhere;padding-left:34px}
+@media(max-width:800px){#mix{grid-template-columns:1fr}}
 </style>
 <nav><b>Rankshift</b><a href="https://github.com/mekala27-45/rankshift">Source ↗</a></nav>
 <main><header><div><small id="source"></small><h1>Which queries got worse?</h1></div>
@@ -48,18 +57,73 @@ tr:hover{background:#182741}details{margin-top:22px;color:var(--muted)}#error{co
 <section id="policy"><div class="row"><label>Loss ≥ <input id="limit" type="number" min="0.001" max="1" step="0.001" value="0.100"></label>
 <label>Allowed count <input id="budget" type="number" min="0" value="0"></label><output id="decision"></output></div>
 <div id="summary"></div></section></aside></div>
+<section id="mix" aria-labelledby="mixTitle">
+ <div><small>Scenario / query groups</small><h2 id="mixTitle">Can a change in traffic erase the gain?</h2>
+ <p>Move traffic from groups that gained most to those that gained least. Each group can grow to twice its original share. Scores within each group stay fixed.</p>
+ <label for="shift">Maximum traffic moved · <span id="percent"></span></label>
+ <input type="range" min="0" max="50" step="0.1" value="3" id="shift">
+ <div class="row"><button id="observed">Original mix</button><button id="cross">First nonpositive mix</button></div>
+ </div>
+ <div><small>Worst mean change · all queries</small>
+ <div id="estimate" role="status"></div>
+ <svg viewBox="0 0 500 132" aria-hidden="true">
+  <path id="zero" stroke="#91a0b9" stroke-dasharray="4 4"/>
+  <path id="curve" stroke="#61ecd0" stroke-width="3" fill="none"/>
+  <path id="mark" stroke="#fff" stroke-width="1"/>
+  <circle id="point" r="6" fill="#fff"/>
+ </svg>
+ <div class="axis"><span>0% moved</span><span id="axisEnd"></span></div>
+ <div id="boundary"></div>
+ <details><summary id="transferCount"></summary><ol id="transfers"></ol></details>
+ </div>
+</section>
 <div class="tools"><select id="filter" aria-label="Outcome"><option>Losses</option><option>Flagged</option><option>Wins</option><option>Ties</option><option>All</option></select>
 <input id="search" aria-label="Query ID" placeholder="Find query ID"><span id="count"></span><button id="save">Export full audit ↓</button></div>
 <div class="scroll" tabindex="0" role="region" aria-label="Paired scores"><table><thead><tr><th>Query</th><th>Base</th><th>New</th><th>Change</th><th class="track">−1 to +1</th><th>Flag</th></tr></thead><tbody></tbody></table></div>
 <details><summary>Method and file format</summary><p>Higher scores are better. The sample compares base and fine-tuned encoder nDCG@10 on Hardcase. Each query has equal weight. The interval resamples entire groups with replacement 2,000 times. Few independent groups can make intervals unreliable. The loss rule is illustrative and checks only the count of large losses.</p>
 <p>Load a JSON array up to 2 MB with 1 to 10,000 rows. Example <code>[{"id":"q1","group":"g1","base":0.8,"candidate":0.5}]</code>. Omit group for independent queries. Files stay in this browser. <a href="sample.json">Sample data</a></p></details></main>
 <script type="module">
-import {audit} from './audit.mjs'
+import {audit,stress} from './audit.mjs'
 const $ = s => document.querySelector(s)
 const fmt = x => (x>0?'+':'')+x.toFixed(4)
 const make = (tag,text) => {const el=document.createElement(tag);el.textContent=text;return el}
 let data, report, label, selected, visible=[]
+const pct = fraction => Number((100*fraction).toFixed(4))+'%'
+function drawMix(){
+  if(!report)return
+  const budget=$('#shift').valueAsNumber/100
+  const result=stress(report,budget)
+  const {moves,breakEven}=report.traffic
+  const end=Math.max(0.05,budget,moves.at(-1)?.moved??0)
+  const last=moves.at(-1)?.change??report.change
+  const scale=Math.max(1e-12,Math.abs(report.change),Math.abs(last))
+  const x=v=>8+484*v/end, y=v=>66-56*v/scale
+  $('#percent').textContent=pct(budget)
+  $('#axisEnd').textContent=pct(end)+' budget'
+  $('#shift').setAttribute('aria-valuetext',pct(budget))
+  $('#estimate').textContent=fmt(result.change)+' · '+pct(result.moved)+' moved'
+  $('#estimate').style.color=result.change<0?'var(--rose)':'var(--ink)'
+  $('#boundary').textContent=(breakEven===null?'The gain survives every allowed mix.':
+    breakEven===0?'The observed mean is already nonpositive.':
+    'Gain reaches zero at '+pct(breakEven)+' moved.')+' Dashed line = zero. This is a stress test, not a forecast.'
+  $('#cross').disabled=breakEven===null||breakEven===0
+  $('#zero').setAttribute('d','M8 66H492')
+  const path=['M8 '+y(report.change),...moves.map(m=>'L'+x(m.moved)+' '+y(m.change)),'H492']
+  $('#curve').setAttribute('d',path.join(' '))
+  $('#mark').setAttribute('d','M'+x(budget)+' 0V132')
+  $('#point').setAttribute('cx',x(budget))
+  $('#point').setAttribute('cy',y(result.change))
+  $('#transferCount').textContent='Inspect group transfers ('+result.transfers.length+')'
+  $('#transfers').replaceChildren(...result.transfers.map(t=>make('li',t.from+' → '+t.to+' · '+pct(t.mass))))
+}
+$('#shift').oninput=drawMix
+$('#observed').onclick=()=>{$('#shift').value=0;drawMix()}
+$('#cross').onclick=()=>{
+  $('#shift').value=Math.ceil(report.traffic.breakEven*1000)/10
+  drawMix()
+}
 function render() {
+  drawMix()
   const r=report
   $('#source').textContent=label+' / '+r.total+' queries'
   $('#stats').replaceChildren(...[['Baseline',r.base.toFixed(4)],['Candidate',r.candidate.toFixed(4)],['Mean change',fmt(r.change)],['Lost all credit',r.lostAll]].map(([k,v])=>{
@@ -145,6 +209,7 @@ function update(next=data,name=label){
   } catch(e){$('#error').textContent=e.message+'. Last valid results shown.';$('#save').disabled=true}
 }
 async function reset(){
+  $('#shift').value=3
   $('#limit').value='0.100';$('#budget').value=0;$('#search').value='';$('#filter').selectedIndex=0
   try {update(await (await fetch('./sample.json')).json(),'Hardcase · nDCG@10')}
   catch {$('#error').textContent='Sample unavailable. Load a local JSON file.'}
@@ -164,7 +229,7 @@ $('#search').oninput=$('#filter').onchange=table
 $('#save').onclick=()=>{
   if(!report)return
   const a=make('a','');a.download='audit.json'
-  a.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}))
+  a.href=URL.createObjectURL(new Blob([JSON.stringify({...report,scenario:stress(report,$('#shift').valueAsNumber/100)},null,2)],{type:'application/json'}))
   a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 }
 reset()

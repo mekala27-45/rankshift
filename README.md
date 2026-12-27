@@ -48,3 +48,46 @@ Download [main-rows.json](https://github.com/mekala27-45/hardcase/blob/eaa2fedac
 The mean paired change is **+0.01514**. Resampling 247 groups with replacement gives a 95% percentile interval of **+0.00601 to +0.02584**. Each of 2,000 draws divides the sum of sampled changes by the sampled query count. The generator starts at seed 20261226. This is an independent resampling analysis of the published scores. Its seed and interval differ from the original report. With one group the interval is unavailable. With few groups it can be unstable.
 
 The loss rule counts a decline at the cutoff, allowing eight machine epsilons relative to the threshold. Wins and losses use the raw difference. The interface rounds values for display. The JSON preserves full precision.
+
+## How much traffic would erase the gain?
+
+In the demo, choose **Original mix**, then **First nonpositive mix**. On the
+300 held-out pairs, the observed mean change is +0.01514. Moving at most 2%
+of query traffic gives a worst mean change of +0.00322. At 3% it is
+−0.00130. The continuous break-even point is about 2.664%. The slider
+rounds up to the next tenth of a percentage point, 2.7%.
+
+This is a sensitivity analysis. It assumes the observed query frequencies
+as a starting point, keeps scores and the mix within each group fixed, and
+lets each group receive at most twice its original total share. The budget
+is total variation distance, half the sum of absolute share changes. A
+transfer of one percentage point counts once. The worst case may use less
+than the budget. It cannot introduce unseen queries or estimate how likely
+a shift is. The loss-count decision and bootstrap interval remain separate.
+
+The optimizer sorts groups by mean paired change. Transferring mass from
+the largest gain to the smallest gives the greatest decrease per unit.
+Replacing any less effective transfer with this one until a bound is tight
+cannot increase the objective. Continue until no profitable transfer remains.
+Sorting costs O(G log G) for G groups. The resulting curve needs O(G) space.
+
+The CLI and HTTP report include the curve in `traffic.moves`. Each segment
+records the donor, recipient, mass, cumulative mass and new mean change.
+`breakEven` is null if the gain survives and zero if there was no positive
+gain to begin with. Browser exports include the chosen scenario. Query IDs
+are sorted before resampling so that shuffling a file cannot change the
+seeded interval.
+
+```sh
+node --test
+node --input-type=module -e 'import {audit,stress} from "./audit.mjs"; import fs from "node:fs"; const r=audit(JSON.parse(fs.readFileSync("sample.json"))); console.log(r.traffic.breakEven,stress(r,0.03))'
+```
+
+The tests check every feasible integer allocation for several small groups,
+reconstruct final shares, and exercise 10,000 groups. Browser tests require
+Google Chrome on Actions. Locally, set CHROME to a Chrome executable if it
+is outside PATH. The tests skip locally when Chrome is unavailable.
+
+Background reading includes [BEIR](https://arxiv.org/abs/2104.08663) on
+retrieval across domains and [group robustness](https://arxiv.org/abs/1911.08731).
+The capped traffic experiment uses the published score pairs only.

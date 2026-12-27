@@ -1,0 +1,62 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {createServer} from 'node:http'
+import {once} from 'node:events'
+import {execFile, spawnSync} from 'node:child_process'
+import {promisify} from 'node:util'
+import {mkdtemp,rm} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {handle} from './handler.mjs'
+
+const chrome=process.env.CHROME || 'google-chrome'
+const available=spawnSync(chrome,['--version']).status===0
+
+function exercise(){
+  const doc=document.querySelector('iframe').contentDocument
+  const get=id=>doc.getElementById(id)
+  const check=(condition,msg)=>{if(!condition)throw Error(msg)}
+  let attempts=0
+  const timer=setInterval(()=>{
+    if(!get('estimate')?.textContent && ++attempts<100)return
+    clearInterval(timer)
+    const status=document.querySelector('output')
+    try{
+      check(get('estimate').textContent.includes('-0.0013'),'initial change')
+      check(doc.documentElement.scrollWidth<=doc.documentElement.clientWidth,'page overflow')
+      get('observed').click()
+      check(get('estimate').textContent.includes('+0.0151'),'observed')
+      get('cross').click()
+      check(get('shift').value==='2.7','crossing')
+      check(get('transfers').children.length>0,'no witness')
+      get('shift').value='50'
+      get('shift').dispatchEvent(new Event('input'))
+      check(get('estimate').textContent.includes('-0.0135'),'saturation')
+      check(get('decision').textContent.includes('HOLD'),'policy changed')
+      status.textContent='passed'
+    }catch(error){status.textContent=error.message}
+  },25)
+}
+
+for(const width of [360,1280]){
+  test('traffic controls at '+width+'px',{skip:!available&&!process.env.GITHUB_ACTIONS},async t=>{
+    const profile=await mkdtemp(join(tmpdir(),'rankshift-'))
+    const server=createServer((req,res)=>{
+      if(req.url!=='/test')return handle(req,res)
+      res.setHeader('Content-Type','text/html')
+      res.end('<output>waiting</output><iframe width="'+width+'" height="1200" src="/"></iframe>'+
+        '<script>window.onload='+exercise.toString()+'</script>')
+    })
+    t.after(async()=>{
+      server.closeAllConnections()
+      server.close()
+      await rm(profile,{recursive:true,force:true,maxRetries:4})
+    })
+    server.listen(0,'127.0.0.1')
+    await once(server,'listening')
+    const {stdout}=await promisify(execFile)(chrome,['--headless','--disable-gpu',
+      '--user-data-dir='+profile,'--virtual-time-budget=5000','--dump-dom',
+      'http://127.0.0.1:'+server.address().port+'/test'],{timeout:30000})
+    assert.match(stdout,/<output>passed<\/output>/)
+  })
+}

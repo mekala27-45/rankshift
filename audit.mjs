@@ -15,14 +15,19 @@ export function audit(input, threshold = 0.1, budget = 0) {
       throw Error('Invalid or duplicate pair at row ' + (index + 1))
     seen.add(id)
     const delta = candidate - base
-    const block = clusters.get(group) ?? {count: 0, sum: 0}
-    block.count++
-    block.sum += delta
-    clusters.set(group, block)
     // Allow a rounding error at the inclusive loss boundary.
     const severe = delta < 0 && -delta >= threshold * (1 - 8 * Number.EPSILON)
     return {id, group, base, candidate, delta, severe}
-  }).sort((a,b) => a.delta - b.delta)
+  }).sort((a,b) => compareId(a.id, b.id))
+
+  // Fix both accumulation order and the mapping from bootstrap draws to groups.
+  for (const {group, delta} of rows) {
+    const block = clusters.get(group) ?? {group, count: 0, sum: 0}
+    block.count++
+    block.sum += delta
+    clusters.set(group, block)
+  }
+  rows.sort((a,b) => a.delta - b.delta)
   const mean = key => rows.reduce((s,r) => s + r[key], 0) / rows.length
   const count = fn => rows.filter(fn).length
   const losses = count(r => r.delta < 0), wins = count(r => r.delta > 0)
@@ -31,6 +36,7 @@ export function audit(input, threshold = 0.1, budget = 0) {
     total: rows.length, groups: clusters.size, base: mean('base'), candidate: mean('candidate'),
     change: mean('delta'), wins, losses, ties: rows.length - wins - losses,
     lostAll: count(r => r.base > 0 && r.candidate === 0),
+    traffic: frontier([...clusters.values()], rows.length, mean('delta')),
     interval: bootstrap([...clusters.values()]), threshold, budget, severe,
     decision: severe > budget ? 'HOLD' : 'WITHIN BUDGET', rows
   }
@@ -53,4 +59,53 @@ function bootstrap(blocks) {
   }
   samples.sort((a,b) => a - b)
   return [samples[49], samples[1949]]
+}
+
+const compareId = (a,b) => a < b ? -1 : a > b ? 1 : 0
+
+// Group shares may range from zero to twice their observed values. In units
+// of queries, each group can give or receive at most its original count.
+// Pair high-gain donors with low-gain recipients until the means meet.
+function frontier(blocks, total, change) {
+  const groups = blocks.map(b => ({id:b.group, left:b.count, gain:b.sum / b.count}))
+    .sort((a,b) => a.gain - b.gain || compareId(a.id,b.id))
+  const moves = []
+  let low = 0, high = groups.length - 1, moved = 0
+  let breakEven = change <= 0 ? 0 : null
+  while (low < high) {
+    const to = groups[low], from = groups[high]
+    const gap = from.gain - to.gain
+    if (gap <= 0) break
+    const units = Math.min(from.left, to.left)
+    const mass = units / total
+    const next = change - mass * gap
+    if (breakEven === null && next <= 0)
+      breakEven = moved / total + change / gap
+    moved += units
+    moves.push({from:from.id, to:to.id, mass, moved:moved/total, change:next})
+    change = next
+    from.left -= units
+    to.left -= units
+    if (!from.left) high--
+    if (!to.left) low++
+  }
+  return {maxMultiplier:2, breakEven, moves}
+}
+
+// A partial last transfer interpolates exactly on the piecewise linear curve.
+export function stress(report, budget) {
+  if (!Number.isFinite(budget) || budget < 0 || budget > 1)
+    throw Error('Traffic budget must be a fraction in [0,1]')
+  let moved = 0, change = report.change
+  const transfers = []
+  for (const step of report.traffic.moves) {
+    if (moved >= budget) break
+    const end = Math.min(step.moved, budget)
+    const mass = end - moved
+    transfers.push({from:step.from, to:step.to, mass})
+    change = end === step.moved ? step.change :
+      change + (step.change - change) * mass / (step.moved - moved)
+    moved = end
+  }
+  return {budget, moved, change, transfers}
 }
