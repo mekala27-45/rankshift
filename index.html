@@ -449,7 +449,7 @@ function reset(){
 $('#file').onchange=e=>{
   const file=e.target.files[0];if(!file)return
   e.target.value=''
-  loadScores(async()=>{
+  return loadScores(async()=>{
     if(file.size>2000000)throw Error('File exceeds 2 MB')
     return parseJSON(await file.arrayBuffer())
   },'Local scores')

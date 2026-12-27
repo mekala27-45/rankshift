@@ -55,20 +55,17 @@ function exercise(){
       check(doc.documentElement.scrollWidth<=doc.documentElement.clientWidth,'group overflow')
       get('budget').value=0
       get('budget').onchange()
-      const upload=async text=>{
-        get('file').onchange({target:{files:[{size:100,arrayBuffer:async()=>new TextEncoder().encode(await text()).buffer}]}})
-        await new Promise(resolve=>setTimeout(resolve,10))
-      }
+      const uploadBytes=arrayBuffer=>get('file').onchange({target:{files:[{size:100,arrayBuffer}]}})
+      const upload=text=>uploadBytes(async()=>new TextEncoder().encode(await text()).buffer)
       let finish
       const old=new Promise(resolve=>{finish=resolve})
-      await upload(()=>old)
+      const pending=upload(()=>old)
       check(get('save').disabled,'pending export')
       check(get('influence').hidden,'stale group report')
       check(get('swaps').hidden,'stale distribution')
-      const broken=new File(['[{"id":"',new Uint8Array([255]),'","base":1,"candidate":1}]'],'broken.json')
-      get('file').onchange({target:{files:[broken]}})
-      for(let i=0;i<50&&!get('error').textContent.includes('UTF-8');i++)
-        await new Promise(resolve=>setTimeout(resolve,10))
+      const broken=new TextEncoder().encode('[{"id":"X","base":1,"candidate":1}]')
+      broken[broken.indexOf(88)]=255
+      await uploadBytes(async()=>broken.buffer)
       check(get('error').textContent.includes('UTF-8')&&get('save').disabled,'bad UTF-8')
       await upload(()=>'{')
       check(get('save').disabled,'invalid export')
@@ -81,6 +78,7 @@ function exercise(){
       check(get('influence').hidden,'single group')
       check(get('swapTitle').textContent.includes('exact two-sided p = 1'),'single group p')
       finish('[]')
+      await pending
       await new Promise(resolve=>setTimeout(resolve,10))
       check(get('source').textContent.includes('inventory unchecked'),'unverified coverage')
       check(!get('save').disabled&&get('decision').textContent.includes('WITHIN BUDGET'),'recovery')
