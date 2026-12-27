@@ -48,6 +48,8 @@ tr:hover{background:#182741}details{margin-top:22px;color:var(--muted)}#error{co
 .editors{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:12px}
 textarea{display:block;width:100%;margin-top:6px;height:10rem;background:#070f1b;color:var(--ink);padding:10px;resize:vertical;font:13px/1.6 monospace;border:1px solid #536884;border-radius:6px}
 #bounds{font-size:14px;color:#c9d9f4}#scoreRuns{background:var(--mint);color:#082725}
+#tiePolicy{border-left:3px solid #ffda86;padding:4px 10px;margin-top:14px;font-size:14px}
+#tiePolicy button{display:block;margin-top:9px}
 </style>
 <nav><b>Rankshift</b><a href="https://github.com/mekala27-45/rankshift">Source ↗</a></nav>
 <main><header><div><small id="source"></small><h1>Which queries got worse?</h1></div>
@@ -74,7 +76,8 @@ textarea{display:block;width:100%;margin-top:6px;height:10rem;background:#070f1b
 <div aria-live="polite"><h2 id="inspect"></h2><div id="compare"></div><div id="position"></div><div id="bounds"></div></div>
 <section id="policy"><div class="row"><label>Loss ≥ <input id="limit" type="number" min="0.001" max="1" step="0.001" value="0.100"></label>
 <label>Allowed count <input id="budget" type="number" min="0" value="0"></label><output id="decision"></output></div>
-<div id="summary"></div></section></aside></div>
+<div id="summary"></div>
+<div id="tiePolicy" role="status" hidden></div></section></aside></div>
 <section id="mix" aria-labelledby="mixTitle">
  <div><small>Scenario / query groups</small><h2 id="mixTitle">Can a change in traffic erase the gain?</h2>
  <p>Move traffic from groups that gained most to those that gained least. Each group can grow to twice its original share. Scores within each group stay fixed.</p>
@@ -101,7 +104,7 @@ textarea{display:block;width:100%;margin-top:6px;height:10rem;background:#070f1b
 <details><summary>Method and file format</summary><p>Higher scores are better. The sample compares base and fine-tuned encoder nDCG@10 on Hardcase. Each query has equal weight. The interval resamples entire groups with replacement 2,000 times. Few independent groups can make intervals unreliable. The loss rule is illustrative and checks only the count of large losses.</p>
 <p>Load a JSON array up to 2 MB with 1 to 10,000 rows. Example <code>[{"id":"q1","group":"g1","base":0.8,"candidate":0.5}]</code>. Omit group for independent queries. Files stay in this browser. <a href="sample.json">Sample data</a></p></details></main>
 <script type="module">
-import {compareRuns,example} from './retrieval.mjs'
+import {compareRuns,example,auditComparison} from './retrieval.mjs'
 import {audit,stress} from './audit.mjs'
 const $ = s => document.querySelector(s)
 const fmt = x => (x>0?'+':'')+x.toFixed(4)
@@ -155,8 +158,34 @@ function render() {
     const item=make('span',r[key]+' '+key);item.style.color=color;$('#legend').append(item)
   }
   $('#interval').textContent=r.interval?'95% bootstrap interval for mean change   '+r.interval.map(fmt).join(' to ')+'   ·   '+r.groups+' groups':'Only one group. No interval available.'
+  const panel=$('#tiePolicy')
+  panel.hidden=!r.tiePolicy
+  panel.replaceChildren()
+  if(r.tiePolicy){
+    const {guaranteed,possible,sensitive}=r.tiePolicy
+    panel.textContent='Expected scores: '+r.expectedDecision+' ('+r.severe+' flagged). Across independent tie orders, '+
+      guaranteed+' to '+possible+' queries reach the loss threshold.'
+    if(sensitive.length){
+      const jump=make('button','Inspect uncertain query')
+      let cursor=0
+      jump.onclick=()=>{
+        const item=sensitive[cursor++%sensitive.length]
+        $('#filter').selectedIndex=4
+        $('#search').value=''
+        selected=item.id
+        table()
+        jump.textContent=sensitive.length>1?'Next uncertain query':'Inspect uncertain query'
+      }
+      panel.append(jump)
+    }
+  }
   $('#decision').textContent=r.decision+' · '+r.severe+' flagged'
   $('#decision').style.background=r.severe>r.budget?'#f8d3bd':'#aeefda'
+  if(r.tiePolicy){
+    $('#decision').textContent=r.decision+' · tie check'
+    $('#decision').style.background=r.decision==='REVIEW'?'#ffda86':
+      r.decision==='HOLD'?'#f8d3bd':'#aeefda'
+  }
   $('#summary').textContent=r.losses?'Largest loss on query '+r.rows[0].id+' ('+fmt(r.rows[0].delta)+')':'No observed losses.'
   table()
 }
@@ -235,13 +264,15 @@ function lock(message){
   ready=false
   $('#error').textContent=message
   $('#save').disabled=true
+  $('#tiePolicy').hidden=true
   $('#decision').textContent='NO DECISION'
   $('#decision').style.background='#f8d3bd'
 }
 function update(){
   if(!ready)return
   try {
-    report=audit(data.pairs,$('#limit').valueAsNumber,$('#budget').valueAsNumber,data.inventory)
+    const threshold=$('#limit').valueAsNumber, budget=$('#budget').valueAsNumber
+    report=evidence.size?auditComparison(data,threshold,budget):audit(data.pairs,threshold,budget,data.inventory)
     $('#error').textContent=''
     $('#save').disabled=false
     render()
@@ -312,7 +343,7 @@ $('#search').oninput=$('#filter').onchange=table
 $('#save').onclick=()=>{
   if(!ready||!report||$('#save').disabled)return
   const a=make('a','');a.download='audit.json'
-  a.href=URL.createObjectURL(new Blob([JSON.stringify({...report,...(evidence.size?{cutoff:data.k,evidence:data.evidence}:{}),scenario:stress(report,$('#shift').valueAsNumber/100)},null,2)],{type:'application/json'}))
+  a.href=URL.createObjectURL(new Blob([JSON.stringify({...report,scenario:stress(report,$('#shift').valueAsNumber/100)},null,2)],{type:'application/json'}))
   a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 }
 reset()

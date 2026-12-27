@@ -15,8 +15,7 @@ export function audit(input, threshold = 0.1, budget = 0, inventory = undefined)
       throw Error('Invalid or duplicate pair at row ' + (index + 1))
     seen.add(id)
     const delta = candidate - base
-    // Allow a rounding error at the inclusive loss boundary.
-    const severe = delta < 0 && -delta >= threshold * (1 - 8 * Number.EPSILON)
+    const severe = isSevere(delta, threshold)
     return {id, group, base, candidate, delta, severe}
   }).sort((a,b) => compareId(a.id, b.id))
 
@@ -146,4 +145,9 @@ function reconcile(rows, inventory) {
   if (expected.size || extra)
     throw Error('Inventory mismatch: ' + expected.size + ' missing, ' + extra + ' unexpected')
   return {queries:rows.length, groups:inventory.length}
+}
+
+// Allow a rounding error at the inclusive loss boundary.
+export function isSevere(delta, threshold) {
+  return delta < 0 && -delta >= threshold * (1 - 8 * Number.EPSILON)
 }

@@ -133,7 +133,8 @@ Run `node server.mjs`, open the raw results editor, then choose **Score runs**.
 The synthetic help-center example has a tie across rank two. For query
 `reset`, one ordering gives nDCG@2 of 1.0000, another gives 0.8262. The
 expected score is 0.9131. Change the loss threshold to 0.08 with zero
-allowed losses to see HOLD. Inspect the possible scores in the sidebar.
+allowed losses. The average-based rule switches to HOLD. The tie-aware
+verdict stays at REVIEW because both outcomes remain possible.
 The export includes per-query bounds and expected unjudged counts.
 
 The editor accepts whitespace-separated TREC-style text with one judgment
@@ -161,3 +162,34 @@ cannot be detected. The Hardcase example remains a separate paired dataset.
 cutoffs and a 10,000-way tie. Optional independent check with NumPy and
 scikit-learn 1.8.0 installed uses `python3 compare_sklearn.py`. All 800 synthetic
 comparisons agreed within 1e-12 across cutoffs 1, 3, 10 and 24.
+
+### When tied results change the verdict
+
+Run `node runs.mjs --example` to reproduce the cutoff example without a
+browser. The expected loss is 0.08688. Across tie orders, the loss ranges
+from zero to 0.17377. With a threshold of 0.10 and no losses allowed, the
+expected score passes but the command returns REVIEW (exit 3). In the
+browser, choose **Inspect uncertain query** to see the range. Allow one
+loss and the example passes for every tie order.
+
+For your own data, use
+`node runs.mjs judgments.txt base.run candidate.run 10 0.10 0`.
+The optional arguments are cutoff, loss threshold and allowed count.
+POST /runs accepts JSON with three text fields (`qrels`, `baseline`,
+`candidate`) and optional numeric `k`, `threshold` and `budget`. The
+HTTP request body is limited to 2 MB total. The CLI allows 2 MB per file.
+
+| Raw run decision | Rule | CLI exit |
+| --- | --- | --- |
+| WITHIN BUDGET | Even the largest possible count fits | 0 |
+| HOLD | The guaranteed count exceeds the budget | 1 |
+| Invalid input | No report, HTTP 400 for invalid data | 2 |
+| REVIEW | Some orders pass and others fail | 3 |
+
+Use the top-level `decision` for automation. `expectedDecision` and
+`severe` use mean scores. `tiePolicy` gives the guaranteed and possible
+counts, plus each sensitive query and its worst and best score changes.
+The bounds allow independent orderings across queries and systems. A
+shared deterministic tie-break can narrow them. These are extremes, not
+probabilities. Paired scores alone cannot reconstruct ties, so /audit
+and cli.mjs retain the original paired rule.

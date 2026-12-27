@@ -60,9 +60,18 @@ function exercise(){
       check(get('source').textContent.includes('nDCG@2'),'raw scoring')
       check(get('bounds').textContent.includes('0.8262 to 1.0000'),'tie bounds')
       check(doc.documentElement.scrollWidth<=doc.documentElement.clientWidth,'editor overflow')
+      check(get('decision').textContent.includes('REVIEW'),'tie-sensitive decision')
+      get('filter').selectedIndex=2
+      get('filter').onchange()
+      get('tiePolicy').querySelector('button').click()
+      check(get('inspect').textContent==='Query reset','uncertain query navigation')
+      get('budget').value=1
+      get('budget').onchange()
+      check(get('decision').textContent.includes('WITHIN BUDGET'),'tie budget')
       get('after').value='bad run'
       get('scoreRuns').click()
       check(get('save').disabled,'invalid run allowed export')
+      check(get('tiePolicy').hidden,'stale tie policy')
       get('restoreRuns').click()
       get('scoreRuns').click()
       await new Promise(resolve=>setTimeout(resolve,10))
