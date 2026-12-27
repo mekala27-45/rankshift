@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rankshift / Loss review</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f7f5ee;color:#162d29;font:16px/1.55 system-ui}main{width:min(1080px,92%);margin:2rem auto}header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{border-bottom:2px solid;padding-bottom:1rem}a{color:inherit}h1{font:normal clamp(38px,6vw,76px)/1 Georgia;letter-spacing:-.045em;max-width:18ch;margin:40px 0 20px}p{max-width:68ch}section{display:grid;grid-template-columns:2fr 1fr;gap:22px;margin:32px 0}article,aside{padding:24px;border-radius:10px;min-width:0}article{background:#fff;border:1px solid #d2d9cd}aside{background:#123d34;color:#faffee}strong,output{font-variant-numeric:tabular-nums}output{display:block;font:normal clamp(48px,6vw,78px)/1.3 Georgia;color:#daff85}input{accent-color:#14614e;width:100%;margin:20px 0;cursor:pointer}svg{width:100%;display:block}button,.upload{background:#e3ebdc;border:1px solid #b9cab4;color:#193428;padding:10px 14px;cursor:pointer;font:inherit;border-radius:6px}button:hover,.upload:hover{background:#d2f582}.upload:focus-within{outline:3px solid #1564b0}.upload input{position:absolute;width:1px;height:1px;opacity:0}table{width:100%;border-collapse:collapse;text-align:right;font-variant-numeric:tabular-nums}td,th{border-bottom:1px solid #ccd4c9;padding:10px 4px}td:first-child,th:first-child{text-align:left;overflow-wrap:anywhere}small{font:600 12px monospace;letter-spacing:.06em}#error{color:#a22a12}#list{max-height:440px;overflow:auto}th{position:sticky;top:0;background:#f7f5ee}#note{overflow-wrap:anywhere}
+@media(max-width:720px){section{grid-template-columns:1fr}article,aside{padding:16px}table{font-size:13px}}
+</style>
+<main>
+<header><a href="./">← Rankshift</a><small>RETRIEVAL / LOSS REVIEW</small>
+<div class="row"><button id="reset">Sample</button><label class="upload">Load JSON<input type="file" id="file" accept=".json"></label></div></header>
+<h1>Where did ranking quality fall?</h1>
+<p>Set a review budget. See how much lost ranking credit sits in the largest declines. Gains never cancel losses in this view.</p>
+<p id="error" role="alert"></p>
+<div id="review" hidden>
+<small id="source"></small>
+<section><article>
+<div class="row"><label for="count">Queries to review</label><strong id="amount"></strong></div>
+<input id="count" type="range" min="1" value="1">
+<svg viewBox="0 0 550 220" role="img" aria-label="Cumulative share of lost credit by review count">
+<path d="M0 5H550 M0 110H550 M0 215H550" stroke="#d3dbd2" fill="none"/>
+<path id="area" fill="#e1f0c6"/><path id="curve" stroke="#0e6154" fill="none" stroke-width="3"/>
+<path id="guide" stroke="#ae421b" stroke-dasharray="5 4" stroke-width="2"/><circle id="dot" r="5" fill="#ae421b"/></svg>
+<div class="row"><small>0 REVIEWED</small><small id="end"></small></div>
+</article><aside><small>SHARE OF GROSS LOSS</small><output for="count" id="share"></output><p id="note"></p><button id="half">Reach half the loss</button></aside></section>
+<h2>Review queue</h2><div id="list" tabindex="0" role="region" aria-label="Selected queries">
+<table><thead><tr><th>Query</th><th>Base</th><th>New</th><th>Loss</th><th>Share so far</th></tr></thead><tbody></tbody></table></div>
+</div>
+<p>Each query counts once. A high share identifies cases to inspect. It does not predict traffic or the effect of a fix. Local files stay in this tab. Use a JSON array of unique string IDs with numeric base and candidate scores from 0 to 1.</p>
+</main>
+<script type="module">
+import {audit} from './audit.mjs'
+import {breakdown} from './loss-share.mjs'
+const $=s=>document.querySelector(s), pct=x=>(100*x).toFixed(1)+'%'
+let ranked=[],version=0
+const point=(n,share)=>[5+540*n/ranked.length,215-210*share]
+function paint(){
+  const n=+$('#count').value,last=ranked[n-1]
+  if(!last)return
+  const [x,y]=point(n,last.share)
+  $('#guide').setAttribute('d','M'+x+' 215V'+y+'H0')
+  $('#dot').setAttribute('cx',x)
+  $('#dot').setAttribute('cy',y)
+  $('#amount').textContent=n+' of '+ranked.length
+  $('#share').textContent=pct(last.share)
+  $('#note').textContent='The first '+n+' of '+ranked.length+' declines account for '+last.cumulative.toFixed(4)+' points of summed loss.'
+  const fragment=document.createDocumentFragment()
+  for(const r of ranked.slice(0,n)){
+    const tr=document.createElement('tr')
+    for(const value of [r.id,r.base.toFixed(4),r.candidate.toFixed(4),r.loss.toFixed(4),pct(r.share)]){
+      const td=document.createElement('td')
+      td.textContent=value
+      tr.append(td)
+    }
+    fragment.append(tr)
+  }
+  $('tbody').replaceChildren(fragment)
+}
+async function load(file){
+  const current=++version
+  $('#review').hidden=true
+  $('#error').textContent=''
+  try {
+    if(file && file.size>2000000) throw Error('Use a JSON file up to 2 MB.')
+    const data=file?JSON.parse(await file.text()):await (await fetch('./sample.json')).json()
+    if(current!==version)return
+    ranked=breakdown(audit(data).rows).ranked
+    if(!ranked.length){$('#error').textContent='No ranking losses in these pairs.';return}
+    $('#source').textContent=(file?'LOCAL FILE':'HARDCASE / NDCG@10')+' · '+data.length+' PAIRS'
+    $('#end').textContent=ranked.length+' DECLINES'
+    $('#count').max=ranked.length
+    $('#count').value=Math.min(9,ranked.length)
+    const line='M5 215'+ranked.map((r,i)=>'L'+point(i+1,r.share).join(' ')).join('')
+    $('#curve').setAttribute('d',line)
+    $('#area').setAttribute('d',line+'V215Z')
+    paint()
+    $('#review').hidden=false
+  }catch(e){if(current===version)$('#error').textContent='Cannot load scores. '+e.message}
+}
+$('#count').oninput=paint
+$('#half').onclick=()=>{$('#count').value=ranked.findIndex(r=>r.share>=0.5)+1;paint()}
+$('#reset').onclick=()=>load()
+$('#file').onchange=e=>{const file=e.target.files[0];if(file)load(file);e.target.value=''}
+load()
+</script></html>
