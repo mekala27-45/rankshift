@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync, writeFileSync, rmSync} from 'node:fs'
+import {mkdtempSync, readFileSync, writeFileSync, rmSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {spawnSync} from 'node:child_process'
@@ -61,4 +61,18 @@ test('CLI rejects a mismatched inventory without emitting a decision',t=>{
   assert.equal(bad.status,2)
   assert.equal(bad.stdout,'')
   assert.match(bad.stderr,/1 missing/)
+})
+
+test('leave-one-out stress on the sample inventory with synthetic perfect rankings',()=>{
+  const inventory=JSON.parse(readFileSync(new URL('./inventory.json',import.meta.url)))
+  const ids=inventory.flat()
+  assert.equal(ids.length,300)
+  for(const omitted of ids){
+    const remain=ids.filter(id=>id!==omitted)
+    const qrels=remain.map(id=>id+' 0 a 1').join('\n')
+    const baseline=remain.map(id=>id+' Q0 a 1 1 base').join('\n')
+    const input={qrels,baseline,candidate:baseline,k:1}
+    assert.equal(auditRuns(input).decision,'WITHIN BUDGET')
+    assert.throws(()=>auditRuns({...input,inventory}),/1 missing, 0 unexpected/)
+  }
 })

@@ -171,7 +171,9 @@ its own group and the report shows `coverage: null`. Removing one query
 from all three files passed the internal checks in 3 of 3 omission trials.
 The frozen list rejected all three. It cannot detect an incomplete list
 prepared after filtering or incorrect relationships between queries.
-The Hardcase example remains a separate paired dataset.
+The same test on 300 Hardcase query IDs with synthetic perfect rankings
+returned WITHIN BUDGET for all 300 omissions without the list and rejected
+all 300 with it. This checks completeness only, not ranking quality.
 
 `node --test retrieval.test.mjs` checks 720 permutations at each of six
 cutoffs and a 10,000-way tie. Optional independent check with NumPy and

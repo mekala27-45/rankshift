@@ -126,7 +126,7 @@ for(const width of [360,1280]){
     const profile=await mkdtemp(join(tmpdir(),'rankshift-'))
     const server=createServer((req,res)=>{
       if(req.url!=='/test')return handle(req,res)
-      res.setHeader('Content-Type','text/html')
+      res.setHeader('Content-Type','text/html; charset=utf-8')
       res.end('<output>waiting</output><iframe width="'+width+'" height="1200" src="/"></iframe>'+
         '<script>window.onload='+exercise.toString()+'</script>')
     })
