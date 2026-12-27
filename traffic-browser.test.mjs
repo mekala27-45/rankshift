@@ -144,6 +144,33 @@ function exercise(){
       check(get('save').disabled,'null inventory')
       get('restoreRuns').click()
       check(get('rawInventory').value==='','reset groups')
+      const encode=value=>new TextEncoder().encode(JSON.stringify(value)).buffer
+      const openReplay=arrayBuffer=>get('replayFile').onchange({target:{files:[{size:500,arrayBuffer}]}})
+      const input={format:'rankshift/runs-v1',qrels:'a 0 hit 1',baseline:'a Q0 hit 1 1 a',
+        candidate:'a Q0 miss 1 1 b',groups:[['a']],k:1,threshold:0.25,budget:0}
+      await openReplay(async()=>encode(input))
+      check(get('decision').textContent.includes('HOLD'),'replay verdict')
+      check(get('limit').valueAsNumber===0.25&&!get('pack').disabled,'replay policy')
+      check(doc.documentElement.scrollWidth<=doc.documentElement.clientWidth,'replay overflow')
+      const win=doc.defaultView
+      let saved
+      win.URL.createObjectURL=blob=>{saved=blob;return 'blob:test'}
+      win.HTMLAnchorElement.prototype.click=()=>{}
+      get('pack').click()
+      check(saved&&saved.size===encode(input).byteLength,'replay download')
+      get('before').value='edited'
+      get('before').dispatchEvent(new Event('input'))
+      check(get('pack').disabled,'stale replay export')
+      await openReplay(async()=>encode({...input,decision:'PASS'}))
+      check(get('save').disabled&&get('before').value==='edited','invalid replay changed draft')
+      let complete
+      const delayed=openReplay(()=>new Promise(resolve=>{complete=resolve}))
+      get('before').value='newer edit'
+      complete(encode(input))
+      await delayed
+      check(get('before').value==='newer edit'&&get('error').textContent.includes('Draft changed'),'replay race')
+      await openReplay(async()=>encode(input))
+      check(!get('pack').disabled,'replay recovery')
       status.textContent='passed'
     }catch(error){status.textContent=error.message}
   },25)

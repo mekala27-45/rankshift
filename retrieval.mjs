@@ -1,4 +1,4 @@
-import {wellFormed} from './input.mjs'
+import {wellFormed, parseJSON} from './input.mjs'
 import {audit, inventoryIndex, isSevere, leaveOneOut} from './audit.mjs'
 
 // A run score is an ordering key. Preserve its decimal digits even if two
@@ -209,4 +209,31 @@ export function auditComparison(comparison, threshold, budget) {
 
 export function auditRuns({qrels, baseline, candidate, k, threshold, budget, inventory}) {
   return auditComparison(compareRuns(qrels, baseline, candidate, k, inventory), threshold, budget)
+}
+
+// Replays contain inputs only. A reader must rebuild all derived evidence.
+const format = 'rankshift/runs-v1'
+const fields = ['format','qrels','baseline','candidate','k','threshold','budget','groups']
+
+export function packReplay({qrels,baseline,candidate,k,threshold,budget,inventory}) {
+  const groups = inventory === undefined ? null : inventory
+  if (inventory === null) throw Error('Invalid inventory')
+  const bytes = new TextEncoder().encode(JSON.stringify({
+    format,qrels,baseline,candidate,k,threshold,budget,groups
+  }))
+  // Refuse an export that cannot be opened by the other client.
+  readReplay(bytes)
+  return bytes
+}
+
+export function readReplay(bytes) {
+  if (bytes.byteLength > 2000000) throw Error('Replay exceeds 2 MB')
+  const input = parseJSON(bytes)
+  if (input?.format !== format || Object.keys(input).length !== fields.length ||
+      fields.some(key=>!Object.hasOwn(input,key)))
+    throw Error('Expected a Rankshift v1 replay with inputs only')
+  const {qrels,baseline,candidate,k,threshold,budget,groups} = input
+  const comparison = compareRuns(qrels,baseline,candidate,k,groups === null ? undefined : groups)
+  const report = auditComparison(comparison,threshold,budget)
+  return {input,comparison,report}
 }

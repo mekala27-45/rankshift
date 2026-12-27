@@ -26,7 +26,7 @@ output{background:#f8d3bd;color:#342432;padding:6px 10px;border-radius:6px}
 input,button,select,.upload{max-width:100%;font:14px system-ui;border-radius:8px;padding:10px 13px;border:1px solid #3a4b67;color:var(--ink);background:#14223b}
 input[type=number]{width:92px}button,.upload,summary{cursor:pointer}button:hover,select:hover{border-color:var(--mint)}
 .upload,#save{background:var(--mint);color:#082725;text-transform:none;font-weight:650}
-:focus-visible,.upload:focus-within{outline:3px solid #ffdd85;outline-offset:2px}#file{position:absolute;opacity:0;width:1px;height:1px}
+:focus-visible,.upload:focus-within{outline:3px solid #ffdd85;outline-offset:2px}#file,#replayFile{position:absolute;opacity:0;width:1px;height:1px}
 .tools{margin:26px 0 14px}#save{margin-left:auto}#search{width:165px}
 .scroll{overflow:auto;max-height:450px}table{border-collapse:collapse;width:100%;text-align:right;font:14px monospace}
 td,th{padding:13px 10px;white-space:nowrap;border-bottom:1px solid var(--line)}th{position:sticky;top:0;background:var(--panel);z-index:1}
@@ -68,6 +68,9 @@ textarea{display:block;width:100%;margin-top:6px;height:10rem;background:#070f1b
 #distribution i.current{outline:2px solid white}
 #bin{width:100%;accent-color:var(--mint)}
 #swapReadout{display:block;overflow-wrap:anywhere}
+#replay{min-width:0;margin:18px 0 0;border:1px solid var(--line);padding:14px}
+#replay legend{color:var(--mint);padding:0 6px}#replay p{margin:0 0 12px}
+#pack:disabled{opacity:.55;cursor:default}
 </style>
 <nav><b>Rankshift</b><a href="https://github.com/mekala27-45/rankshift">Source ↗</a></nav>
 <main><header><div><small id="source"></small><h1>Which queries got worse?</h1></div>
@@ -87,6 +90,11 @@ textarea{display:block;width:100%;margin-top:6px;height:10rem;background:#070f1b
 <p id="groupHelp">Use IDs saved before retrieval. Related queries are sampled together. Leave blank to check only against judgments.</p>
 <div class="row"><label>Cutoff <input type="number" min="1" max="1000" value="2" id="cutoff"></label>
 <button id="scoreRuns">Score runs</button><button id="restoreRuns">Restore example</button></div>
+<fieldset id="replay"><legend>Reproduce this comparison</legend>
+<p>Save the scored text, query groups, cutoff and loss policy in one local file. It includes raw IDs and judgments. Opening a replay replaces these drafts and recomputes the result. Limit 2 MB.</p>
+<div class="row"><button id="pack" disabled>Save replay</button>
+<label class="upload">Open replay<input type="file" id="replayFile" accept=".json"></label>
+<span id="replayStatus" role="status"></span></div></fieldset>
 </details>
 <div id="error" role="alert"></div>
 <div class="workspace"><article><div class="stats" id="stats"></div>
@@ -160,7 +168,7 @@ textarea{display:block;width:100%;margin-top:6px;height:10rem;background:#070f1b
 <p>Load a JSON array up to 2 MB with 1 to 10,000 rows. Example <code>[{"id":"q1","group":"g1","base":0.8,"candidate":0.5}]</code>. Omit group for independent queries. Files stay in this browser. <a href="sample.json">Sample data</a></p></details></main>
 <script type="module">
 import {parseJSON} from './input.mjs'
-import {compareRuns,example,auditComparison} from './retrieval.mjs'
+import {compareRuns,example,auditComparison,readReplay,packReplay} from './retrieval.mjs'
 import {audit,stress} from './audit.mjs'
 const $ = s => document.querySelector(s)
 const fmt = x => (x>0?'+':'')+x.toFixed(4)
@@ -391,6 +399,8 @@ function lock(message){
   $('#influence').hidden=true
   $('#error').textContent=message
   $('#save').disabled=true
+  $('#pack').disabled=true
+  $('#replayStatus').textContent=''
   $('#tiePolicy').hidden=true
   $('#queue').hidden=true
   $('#decision').textContent='NO DECISION'
@@ -404,12 +414,13 @@ function update(){
     $('#error').textContent=''
     $('#save').disabled=false
     render()
+    refreshReplay()
   } catch(e){
     lock(e.message+'. Last valid results shown.')
     ready=true // The input was valid. Allow the reviewer to repair the policy.
   }
 }
-async function loadScores(read,name,raw=false){
+async function loadScores(read,name,raw=false,commit=null){
   const ticket=++generation
   lock('Checking scores…')
   try{
@@ -420,10 +431,11 @@ async function loadScores(read,name,raw=false){
       throw Error('Supply a pairs array or a bundle with pairs and inventory')
     // Never enable policy edits on a rejected import.
     audit(next.pairs,0.1,0,next.inventory)
+    if(commit)commit()
     evidence=new Map(raw?next.evidence.map(item=>[item.id,item]):[])
     reviewIndex=0
     data=next
-    label=name
+    label=raw?name+next.k:name
     selected=null
     $('#search').value=''
     $('#filter').selectedIndex=0
@@ -499,6 +511,7 @@ $('#stage').onclick=()=>{
   const {id,doc}=report.review.items[reviewIndex]
   const line=id+' 0 '+doc+' '+grade
   $('#judged').value=$('#judged').value.trimEnd()+'\n'+line
+  refreshReplay()
   status.textContent='Added to draft. Score runs to refresh the comparison.'
   $('#raw').open=true
   $('#scoreRuns').focus()
@@ -509,7 +522,7 @@ function restoreRuns(){
   $('#cutoff').value=2
 }
 restoreRuns()
-$('#restoreRuns').onclick=restoreRuns
+$('#restoreRuns').onclick=()=>{restoreRuns();refreshReplay()}
 $('#scoreRuns').onclick=()=>{
   sourceText=currentDraft()
   const k=$('#cutoff').valueAsNumber
@@ -518,16 +531,62 @@ $('#scoreRuns').onclick=()=>{
     if(new TextEncoder().encode(raw).length>2000000)throw Error('Inventory exceeds 2 MB')
     const inventory=raw.trim()?JSON.parse(raw):undefined
     return compareRuns(...editors.map(id=>$(id).value),k,inventory)
-  },'Local runs · nDCG@'+k,true)
+  },'Local runs · nDCG@',true)
 }
 $('#reset').onclick=reset
 $('#limit').onchange=$('#budget').onchange=()=>update()
 $('#search').oninput=$('#filter').onchange=table
+function refreshReplay(){
+  const active=ready&&report?.review&&!$('#save').disabled
+  const dirty=active&&currentDraft().some((v,i)=>v!==sourceText[i])
+  $('#pack').disabled=!active||dirty
+  $('#replayStatus').textContent=dirty?'Score changed drafts before saving.':''
+}
+for(const id of [...editors,'#cutoff','#rawInventory'])$(id).addEventListener('input',refreshReplay)
+
+function download(name,bytes){
+  const a=make('a','')
+  a.download=name
+  a.href=URL.createObjectURL(new Blob([bytes],{type:'application/json'}))
+  a.click()
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
+$('#pack').onclick=()=>{
+  refreshReplay()
+  if($('#pack').disabled)return
+  const [qrels,baseline,candidate]=sourceText
+  try{
+    const bytes=packReplay({qrels,baseline,candidate,k:report.cutoff,
+      threshold:report.threshold,budget:report.budget,
+      inventory:data.inventorySource==='external'?data.inventory:undefined})
+    download('rankshift-replay.json',bytes)
+  }catch(e){$('#replayStatus').textContent=e.message}
+}
+$('#replayFile').onchange=e=>{
+  const file=e.target.files[0]
+  if(!file)return
+  e.target.value=''
+  const snapshot=()=>[...currentDraft(),$('#limit').value,$('#budget').value]
+  const initial=snapshot()
+  let replay
+  return loadScores(async()=>{
+    if(file.size>2000000)throw Error('Replay exceeds 2 MB')
+    replay=readReplay(await file.arrayBuffer())
+    return replay.comparison
+  },'Replay · nDCG@',true,()=>{
+    if(snapshot().some((v,i)=>v!==initial[i]))throw Error('Draft changed during import')
+    const {qrels,baseline,candidate,k,groups,threshold,budget}=replay.input
+    editors.forEach((id,i)=>$(id).value=[qrels,baseline,candidate][i])
+    $('#rawInventory').value=groups===null?'':JSON.stringify(groups)
+    $('#cutoff').value=k
+    $('#limit').value=threshold
+    $('#budget').value=budget
+    sourceText=currentDraft()
+  })
+}
 $('#save').onclick=()=>{
   if(!ready||!report||$('#save').disabled)return
-  const a=make('a','');a.download='audit.json'
-  a.href=URL.createObjectURL(new Blob([JSON.stringify({...report,scenario:stress(report,$('#shift').valueAsNumber/100)},null,2)],{type:'application/json'}))
-  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+  download('audit.json',JSON.stringify({...report,scenario:stress(report,$('#shift').valueAsNumber/100)},null,2))
 }
 reset()
 </script></html>

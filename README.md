@@ -339,3 +339,32 @@ ID pairs matched under replacement decoding. Strict decoding rejected all
 128. A correctly encoded U+FFFD remains valid, including when an HTTP chunk
 splits a multibyte character. A file repaired by another program before
 upload cannot be distinguished from intentionally encoded text.
+
+## Replay a comparison across machines
+
+A score report alone cannot reproduce tie handling or the effect of a new
+judgment. Open **Score two search runs from raw results**, score the runs,
+then choose **Save replay**. On another machine use **Open replay** or run
+the CLI. The file contains raw query IDs, document IDs and judgments.
+Keep it private unless the inputs are safe to share.
+
+```sh
+node runs.mjs --example-replay > example.json
+node runs.mjs --replay example.json
+node --test replay.test.mjs
+```
+
+The example exits 3 (REVIEW). Its report was byte-identical to
+`node runs.mjs --example`. Twelve policy and grouping combinations also
+matched direct scoring field for field.
+
+The v1 JSON object requires exactly `format` (`rankshift/runs-v1`), `qrels`,
+`baseline`, `candidate`, `k`, `threshold`, `budget` and `groups`. Use an array
+of frozen groups or null for judgments-only coverage. The reader recalculates
+the evidence, rejects saved verdict fields and checks the policy. The browser
+keeps drafts intact if validation fails or an edit arrives during a read.
+Score edited drafts before saving a new replay.
+
+The entire encoded replay has a 2 MB limit. Larger comparisons can still
+use separate files with the CLI. The file has no authenticity guarantee.
+A valid edit can change the result. Reproduce with the same code revision.
