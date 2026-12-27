@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { audit } from './audit.mjs'
 
-const files = new Map([['/', 'index.html'], ['/audit.mjs','audit.mjs'], ['/sample.json','sample.json'], ['/inventory.json','inventory.json']])
+const files = new Map([['/retrieval.mjs','retrieval.mjs'], ['/', 'index.html'], ['/audit.mjs','audit.mjs'], ['/sample.json','sample.json'], ['/inventory.json','inventory.json']])
 export async function handle(req, res) {
   res.setHeader('X-Content-Type-Options', 'nosniff')
   res.setHeader('Cache-Control', 'no-store')

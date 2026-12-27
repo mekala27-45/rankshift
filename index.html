@@ -43,18 +43,35 @@ tr:hover{background:#182741}details{margin-top:22px;color:var(--muted)}#error{co
 .axis{display:flex;justify-content:space-between;color:var(--muted);font-size:12px;margin:4px 0 10px}
 #mix details{margin-top:10px}#transfers{max-height:160px;overflow:auto;overflow-wrap:anywhere;padding-left:34px}
 @media(max-width:800px){#mix{grid-template-columns:1fr}}
+#raw{padding:14px 0;border-bottom:1px solid var(--line);margin-bottom:14px}
+#raw summary{color:var(--mint);font-weight:bold}
+.editors{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:12px}
+textarea{display:block;width:100%;margin-top:6px;height:10rem;background:#070f1b;color:var(--ink);padding:10px;resize:vertical;font:13px/1.6 monospace;border:1px solid #536884;border-radius:6px}
+#bounds{font-size:14px;color:#c9d9f4}#scoreRuns{background:var(--mint);color:#082725}
 </style>
 <nav><b>Rankshift</b><a href="https://github.com/mekala27-45/rankshift">Source ↗</a></nav>
 <main><header><div><small id="source"></small><h1>Which queries got worse?</h1></div>
 <div class="row"><label class="upload">Load pairs<input type="file" id="file" accept=".json"></label><button id="reset">Reset</button></div></header>
 <details><summary>Check for missing queries</summary><p>Load a JSON object with pairs and inventory. The inventory is a list of groups, each containing the query IDs expected before scoring. A plain array checks only the pairs supplied.</p></details>
+<details id="raw">
+<summary>Score two search runs from raw results</summary>
+<p>Start with three synthetic help searches or paste your own TREC rows. The score orders each run. Equal scores share credit across all possible orders, even at the cutoff. Unjudged documents receive zero. Each query is its own group.</p>
+<div class="editors">
+<label>Judgments · query / 0 / doc / grade<textarea id="judged" spellcheck="false"></textarea></label>
+<label>Baseline · six columns<textarea id="before" spellcheck="false"></textarea></label>
+<label>Candidate · six columns<textarea id="after" spellcheck="false"></textarea></label>
+</div>
+<p>Run columns in order are query, Q0, document, rank, score and run name. Use one run name per box. The editors are drafts until you score them.</p>
+<div class="row"><label>Cutoff <input type="number" min="1" max="1000" value="2" id="cutoff"></label>
+<button id="scoreRuns">Score runs</button><button id="restoreRuns">Restore example</button></div>
+</details>
 <div id="error" role="alert"></div>
 <div class="workspace"><article><div class="stats" id="stats"></div>
 <div id="strip" aria-hidden="true"></div><div class="legend" id="legend"></div>
 <div id="plot" role="group" aria-label="Score change by query"></div>
 <div id="caption">Loading paired scores…</div><p id="interval"></p></article>
 <aside><div class="controls"><small>Query inspector</small><div class="row"><button id="prev" aria-label="Previous query">←</button><button id="next" aria-label="Next query">→</button></div></div>
-<div aria-live="polite"><h2 id="inspect"></h2><div id="compare"></div><div id="position"></div></div>
+<div aria-live="polite"><h2 id="inspect"></h2><div id="compare"></div><div id="position"></div><div id="bounds"></div></div>
 <section id="policy"><div class="row"><label>Loss ≥ <input id="limit" type="number" min="0.001" max="1" step="0.001" value="0.100"></label>
 <label>Allowed count <input id="budget" type="number" min="0" value="0"></label><output id="decision"></output></div>
 <div id="summary"></div></section></aside></div>
@@ -84,11 +101,12 @@ tr:hover{background:#182741}details{margin-top:22px;color:var(--muted)}#error{co
 <details><summary>Method and file format</summary><p>Higher scores are better. The sample compares base and fine-tuned encoder nDCG@10 on Hardcase. Each query has equal weight. The interval resamples entire groups with replacement 2,000 times. Few independent groups can make intervals unreliable. The loss rule is illustrative and checks only the count of large losses.</p>
 <p>Load a JSON array up to 2 MB with 1 to 10,000 rows. Example <code>[{"id":"q1","group":"g1","base":0.8,"candidate":0.5}]</code>. Omit group for independent queries. Files stay in this browser. <a href="sample.json">Sample data</a></p></details></main>
 <script type="module">
+import {compareRuns,example} from './retrieval.mjs'
 import {audit,stress} from './audit.mjs'
 const $ = s => document.querySelector(s)
 const fmt = x => (x>0?'+':'')+x.toFixed(4)
 const make = (tag,text) => {const el=document.createElement(tag);el.textContent=text;return el}
-let data, report, label, selected, visible=[]
+let evidence=new Map(), data, report, label, selected, visible=[]
 const pct = fraction => Number((100*fraction).toFixed(4))+'%'
 function drawMix(){
   if(!report)return
@@ -143,6 +161,7 @@ function render() {
   table()
 }
 function inspect(index, focus=false){
+  $('#bounds').textContent=''
   const total=visible.length
   $('#prev').disabled=$('#next').disabled=total<2
   $('#plot').replaceChildren()
@@ -154,6 +173,15 @@ function inspect(index, focus=false){
   }
   const i=(index+total)%total, row=visible[i]
   selected=row.id
+  const detail=evidence.get(row.id)
+  if(detail){
+    const span=x=>x.low.toFixed(4)+' to '+x.high.toFixed(4)
+    $('#bounds').textContent=detail.ideal?
+      'Possible scores across tied orders. Base '+span(detail.base)+'. New '+span(detail.candidate)+
+      '. Expected unjudged results in top '+data.k+' (base / new) '+
+      detail.base.unjudged.toFixed(2)+' / '+detail.candidate.unjudged.toFixed(2)+'.':
+      'No positive judgments. Both scores are zero by convention.'
+  }
   $('#inspect').textContent='Query '+row.id
   $('#compare').textContent=row.base.toFixed(4)+' → '+row.candidate.toFixed(4)+'  ('+fmt(row.delta)+')'
   $('#compare').style.color=row.delta<0?'var(--rose)':row.delta>0?'var(--mint)':'var(--ink)'
@@ -222,7 +250,7 @@ function update(){
     ready=true // The input was valid. Allow the reviewer to repair the policy.
   }
 }
-async function loadScores(read,name){
+async function loadScores(read,name,raw=false){
   const ticket=++generation
   lock('Checking scores…')
   try{
@@ -233,6 +261,7 @@ async function loadScores(read,name){
       throw Error('Supply a pairs array or a bundle with pairs and inventory')
     // Never enable policy edits on a rejected import.
     audit(next.pairs,0.1,0,next.inventory)
+    evidence=new Map(raw?next.evidence.map(item=>[item.id,item]):[])
     data=next
     label=name
     selected=null
@@ -266,13 +295,24 @@ $('#file').onchange=e=>{
     catch{throw Error('Expected valid JSON')}
   },'Local scores')
 }
+const editors=['#judged','#before','#after']
+function restoreRuns(){
+  editors.forEach((id,i)=>$(id).value=example[i])
+  $('#cutoff').value=2
+}
+restoreRuns()
+$('#restoreRuns').onclick=restoreRuns
+$('#scoreRuns').onclick=()=>{
+  const k=$('#cutoff').valueAsNumber
+  loadScores(()=>compareRuns(...editors.map(id=>$(id).value),k),'Local runs · nDCG@'+k,true)
+}
 $('#reset').onclick=reset
 $('#limit').onchange=$('#budget').onchange=()=>update()
 $('#search').oninput=$('#filter').onchange=table
 $('#save').onclick=()=>{
   if(!ready||!report||$('#save').disabled)return
   const a=make('a','');a.download='audit.json'
-  a.href=URL.createObjectURL(new Blob([JSON.stringify({...report,scenario:stress(report,$('#shift').valueAsNumber/100)},null,2)],{type:'application/json'}))
+  a.href=URL.createObjectURL(new Blob([JSON.stringify({...report,...(evidence.size?{cutoff:data.k,evidence:data.evidence}:{}),scenario:stress(report,$('#shift').valueAsNumber/100)},null,2)],{type:'application/json'}))
   a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 }
 reset()

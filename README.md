@@ -126,3 +126,38 @@ Two maps check that every expected group maps to exactly one observed
 group and vice versa. This allows label changes and reordered inputs while
 rejecting splits and merges in expected linear time. A failed upload
 disables export until another file or the sample loads successfully.
+
+## Score raw retrieval runs
+
+Run `node server.mjs`, open the raw results editor, then choose **Score runs**.
+The synthetic help-center example has a tie across rank two. For query
+`reset`, one ordering gives nDCG@2 of 1.0000, another gives 0.8262. The
+expected score is 0.9131. Change the loss threshold to 0.08 with zero
+allowed losses to see HOLD. Inspect the possible scores in the sidebar.
+The export includes per-query bounds and expected unjudged counts.
+
+The editor accepts whitespace-separated TREC-style text with one judgment
+or result per line, 2 MB and 100,000 rows per box. Use nonnegative integer
+grades in `query 0 document grade` and one run tag per
+`query Q0 document rank score tag` file. Scores sort descending, independent
+of the rank column. Use finite decimal scores. Duplicate document IDs within
+a query, mixed run tags or a missing judged query reject the comparison.
+
+The calculation uses linear grades and log discounts as in
+[trec_eval](https://github.com/usnistgov/trec_eval/blob/main/m_ndcg_cut.c).
+Its tie policy follows [scikit-learn](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.ndcg_score.html).
+A tied block contributes its mean grade at every included position. Sorting
+the block by grade in both directions gives the extremes without enumerating
+permutations. The ideal ranking includes every judged document, even those
+neither system retrieved. Unjudged documents score zero. A query with no
+positive judgments scores zero for both systems. The bounds measure ordering
+ambiguity only. Unjudged results may still be relevant.
+
+Raw mode treats each judged query as independent. If queries are related,
+use the grouped score import instead. A missing query in all three files
+cannot be detected. The Hardcase example remains a separate paired dataset.
+
+`node --test retrieval.test.mjs` checks 720 permutations at each of six
+cutoffs and a 10,000-way tie. Optional independent check with NumPy and
+scikit-learn 1.8.0 installed uses `python3 compare_sklearn.py`. All 800 synthetic
+comparisons agreed within 1e-12 across cutoffs 1, 3, 10 and 24.

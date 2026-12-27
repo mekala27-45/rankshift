@@ -54,6 +54,19 @@ function exercise(){
       await new Promise(resolve=>setTimeout(resolve,10))
       check(get('source').textContent.includes('inventory unchecked'),'unverified coverage')
       check(!get('save').disabled&&get('decision').textContent.includes('WITHIN BUDGET'),'recovery')
+      get('raw').open=true
+      get('scoreRuns').click()
+      await new Promise(resolve=>setTimeout(resolve,10))
+      check(get('source').textContent.includes('nDCG@2'),'raw scoring')
+      check(get('bounds').textContent.includes('0.8262 to 1.0000'),'tie bounds')
+      check(doc.documentElement.scrollWidth<=doc.documentElement.clientWidth,'editor overflow')
+      get('after').value='bad run'
+      get('scoreRuns').click()
+      check(get('save').disabled,'invalid run allowed export')
+      get('restoreRuns').click()
+      get('scoreRuns').click()
+      await new Promise(resolve=>setTimeout(resolve,10))
+      check(!get('save').disabled,'failed to recover raw runs')
       status.textContent='passed'
     }catch(error){status.textContent=error.message}
   },25)
