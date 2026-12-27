@@ -1,4 +1,4 @@
-import {audit, isSevere} from './audit.mjs'
+import {audit, inventoryIndex, isSevere} from './audit.mjs'
 
 // A run score is an ordering key. Preserve its decimal digits even if two
 // different values round to the same binary64 number. Never expand exponents.
@@ -135,7 +135,7 @@ function evaluate(run,labels,k,ideal,missing,side){
   return {score:normalize(expected),low:normalize(low),high:normalize(high),unjudged,tiedSlots,collapsedBoundaries}
 }
 
-export function compareRuns(qrels,baseline,candidate,k=10){
+export function compareRuns(qrels,baseline,candidate,k=10,frozen){
   if(!Number.isInteger(k)||k<1||k>1000)throw Error('Cutoff must be an integer from 1 to 1000')
   const labels=parse(qrels,'Judgments',true)
   const a=parse(baseline,'Baseline'), b=parse(candidate,'Candidate')
@@ -143,7 +143,15 @@ export function compareRuns(qrels,baseline,candidate,k=10){
     if(run.size!==labels.size||[...labels.keys()].some(id=>!run.has(id)))
       throw Error('Each run must contain exactly the judged queries')
   }
-  const pairs=[], inventory=[], evidence=[]
+  const expected=frozen===undefined?null:inventoryIndex(frozen)
+  if(expected){
+    const missing=[...expected.keys()].filter(id=>!labels.has(id)).length
+    const extra=labels.size-expected.size+missing
+    if(missing||extra)throw Error('Inventory mismatch: '+missing+' missing, '+extra+' unexpected')
+  }
+  // Stable representatives keep exported group IDs independent of input order.
+  const representatives=frozen?.map(ids=>ids.reduce((a,b)=>a<b?a:b))
+  const pairs=[], inventory=frozen??[], evidence=[]
   const review={grade:1,total:0,items:[]}
   for(const docs of labels.values()){
     for(const grade of docs.values())review.grade=Math.max(review.grade,grade)
@@ -157,11 +165,12 @@ export function compareRuns(qrels,baseline,candidate,k=10){
     const next=evaluate(b.get(id),docs,k,ideal,missing,'candidate')
     rankMissing(review,missing,id,grades,k,ideal,base,next)
     pairs.push({id,base:base.score,candidate:next.score})
-    inventory.push([id])
+    if(expected)pairs.at(-1).group=representatives[expected.get(id)]
+    else inventory.push([id])
     evidence.push({id,ideal,base,candidate:next})
   }
   review.items=review.items.sort(orderImpact).slice(0,100)
-  return {pairs,inventory,k,evidence,review}
+  return {pairs,inventory,k,evidence,review,inventorySource:expected?'external':'judgments'}
 }
 
 // Synthetic help-center queries. The first has a tie across rank two.
@@ -176,6 +185,8 @@ export const example=[
 export function auditComparison(comparison, threshold, budget) {
   const {pairs, inventory, k, evidence} = comparison
   const report = audit(pairs, threshold, budget, inventory)
+  report.inventorySource = comparison.inventorySource
+  if (report.inventorySource === 'judgments') report.coverage = null
   const sensitive = []
   let guaranteed = 0
   for (const {id, base, candidate} of evidence) {
@@ -191,6 +202,6 @@ export function auditComparison(comparison, threshold, budget) {
     tiePolicy:{guaranteed, possible, sensitive}}
 }
 
-export function auditRuns({qrels, baseline, candidate, k, threshold, budget}) {
-  return auditComparison(compareRuns(qrels, baseline, candidate, k), threshold, budget)
+export function auditRuns({qrels, baseline, candidate, k, threshold, budget, inventory}) {
+  return auditComparison(compareRuns(qrels, baseline, candidate, k, inventory), threshold, budget)
 }

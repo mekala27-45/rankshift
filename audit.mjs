@@ -113,7 +113,7 @@ export function stress(report, budget) {
 
 // Check a frozen partition independently of the score export. Group names can
 // change, but splitting or merging a group changes the bootstrap distribution.
-function reconcile(rows, inventory) {
+export function inventoryIndex(inventory) {
   if (!Array.isArray(inventory) || !inventory.length || inventory.length > 10000)
     throw Error('Expected an inventory of 1 to 10,000 groups')
   const expected = new Map()
@@ -126,6 +126,11 @@ function reconcile(rows, inventory) {
       expected.set(id, index)
     }
   }
+  return expected
+}
+
+function reconcile(rows, inventory) {
+  const expected = inventoryIndex(inventory)
   const forward = new Map(), reverse = new Map()
   let extra = 0
   for (const {id, group} of rows) {

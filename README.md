@@ -154,9 +154,24 @@ neither system retrieved. Unjudged documents score zero. A query with no
 positive judgments scores zero for both systems. The bounds measure ordering
 ambiguity only. Unjudged results may still be relevant.
 
-Raw mode treats each judged query as independent. If queries are related,
-use the grouped score import instead. A missing query in all three files
-cannot be detected. The Hardcase example remains a separate paired dataset.
+Freeze your query IDs before running either system. For the example, paste
+`[["reset","refund"],["export"]]` into **Frozen query groups**. The report
+checks three IDs and samples two groups for bootstrap and traffic analysis.
+The query-weighted mean stays fixed. Each group's smallest ID identifies it
+in the export. Save the same array as groups.json for the CLI or pass it as
+`inventory` in POST /runs.
+
+```sh
+node runs.mjs judgments.txt base.run candidate.run 10 0.10 0 groups.json
+node --test raw-inventory.test.mjs
+```
+
+Without this list, the judgments define the population. Each query forms
+its own group and the report shows `coverage: null`. Removing one query
+from all three files passed the internal checks in 3 of 3 omission trials.
+The frozen list rejected all three. It cannot detect an incomplete list
+prepared after filtering or incorrect relationships between queries.
+The Hardcase example remains a separate paired dataset.
 
 `node --test retrieval.test.mjs` checks 720 permutations at each of six
 cutoffs and a 10,000-way tie. Optional independent check with NumPy and

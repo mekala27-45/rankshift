@@ -46,6 +46,7 @@ tr:hover{background:#182741}details{margin-top:22px;color:var(--muted)}#error{co
 #raw{padding:14px 0;border-bottom:1px solid var(--line);margin-bottom:14px}
 #raw summary{color:var(--mint);font-weight:bold}
 .editors{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:12px}
+#rawInventory{height:4rem}
 textarea{display:block;width:100%;margin-top:6px;height:10rem;background:#070f1b;color:var(--ink);padding:10px;resize:vertical;font:13px/1.6 monospace;border:1px solid #536884;border-radius:6px}
 #bounds{font-size:14px;color:#c9d9f4}#scoreRuns{background:var(--mint);color:#082725}
 #tiePolicy{border-left:3px solid #ffda86;padding:4px 10px;margin-top:14px;font-size:14px}
@@ -63,13 +64,16 @@ textarea{display:block;width:100%;margin-top:6px;height:10rem;background:#070f1b
 <details><summary>Check for missing queries</summary><p>Load a JSON object with pairs and inventory. The inventory is a list of groups, each containing the query IDs expected before scoring. A plain array checks only the pairs supplied.</p></details>
 <details id="raw">
 <summary>Score two search runs from raw results</summary>
-<p>Start with three synthetic help searches or paste your own TREC rows. Scores are ordered as written, preserving all decimal digits. Equal scores share credit across all possible orders, even at the cutoff. Unjudged documents receive zero. Each query is its own group.</p>
+<p>Start with three synthetic help searches or paste your own TREC rows. Scores are ordered as written, preserving all decimal digits. Equal scores share credit across all possible orders, even at the cutoff. Unjudged documents receive zero. Without an inventory, each judged query forms its own group.</p>
 <div class="editors">
 <label>Judgments · query / 0 / doc / grade<textarea id="judged" spellcheck="false"></textarea></label>
 <label>Baseline · six columns<textarea id="before" spellcheck="false"></textarea></label>
 <label>Candidate · six columns<textarea id="after" spellcheck="false"></textarea></label>
 </div>
 <p>Run columns in order are query, Q0, document, rank, score and run name. Use one run name per box. The editors are drafts until you score them.</p>
+<label>Frozen query groups (optional JSON)
+<textarea id="rawInventory" rows="2" spellcheck="false" aria-describedby="groupHelp" placeholder='[["reset","refund"],["export"]]'></textarea></label>
+<p id="groupHelp">Use IDs saved before retrieval. Related queries are sampled together. Leave blank to check only against judgments.</p>
 <div class="row"><label>Cutoff <input type="number" min="1" max="1000" value="2" id="cutoff"></label>
 <button id="scoreRuns">Score runs</button><button id="restoreRuns">Restore example</button></div>
 </details>
@@ -170,7 +174,7 @@ function render() {
   showReview()
   drawMix()
   const r=report
-  $('#source').textContent=label+' / '+r.total+' queries' + (r.coverage?' · inventory matched':' · inventory unchecked')
+  $('#source').textContent=label+' / '+r.total+' queries' + (r.coverage?' · inventory matched · '+r.groups+' groups':' · inventory unchecked')
   $('#stats').replaceChildren(...[['Baseline',r.base.toFixed(4)],['Candidate',r.candidate.toFixed(4)],['Mean change',fmt(r.change)],['Lost all credit',r.lostAll]].map(([k,v])=>{
     const d=make('div','');d.append(make('small',k),make('strong',v));return d
   }))
@@ -368,7 +372,7 @@ $('#file').onchange=e=>{
 }
 const editors=['#judged','#before','#after']
 let reviewIndex=0, sourceText
-const currentDraft=()=>[...editors.map(id=>$(id).value),$('#cutoff').value]
+const currentDraft=()=>[...editors.map(id=>$(id).value),$('#cutoff').value,$('#rawInventory').value]
 function showReview(){
   const queue=report.review
   $('#queue').hidden=!queue
@@ -417,6 +421,7 @@ $('#stage').onclick=()=>{
 }
 function restoreRuns(){
   editors.forEach((id,i)=>$(id).value=example[i])
+  $('#rawInventory').value=''
   $('#cutoff').value=2
 }
 restoreRuns()
@@ -424,7 +429,12 @@ $('#restoreRuns').onclick=restoreRuns
 $('#scoreRuns').onclick=()=>{
   sourceText=currentDraft()
   const k=$('#cutoff').valueAsNumber
-  loadScores(()=>compareRuns(...editors.map(id=>$(id).value),k),'Local runs · nDCG@'+k,true)
+  loadScores(()=>{
+    const raw=$('#rawInventory').value
+    if(new TextEncoder().encode(raw).length>2000000)throw Error('Inventory exceeds 2 MB')
+    const inventory=raw.trim()?JSON.parse(raw):undefined
+    return compareRuns(...editors.map(id=>$(id).value),k,inventory)
+  },'Local runs · nDCG@'+k,true)
 }
 $('#reset').onclick=reset
 $('#limit').onchange=$('#budget').onchange=()=>update()

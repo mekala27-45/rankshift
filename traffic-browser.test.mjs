@@ -98,6 +98,24 @@ function exercise(){
       check(get('decision').textContent.includes('WITHIN BUDGET'),'false decimal tie')
       get('tiePolicy').querySelector('button').click()
       check(get('bounds').textContent.includes('preserved 1 distinction'),'rounding evidence')
+      check(get('source').textContent.includes('inventory unchecked'),'inferred coverage')
+      get('restoreRuns').click()
+      get('rawInventory').value='[["reset","refund"],["export"],["absent"]]'
+      get('scoreRuns').click()
+      check(get('save').disabled,'missing query allowed export')
+      get('rawInventory').value='[["reset","refund"],["export"]]'
+      get('scoreRuns').click()
+      await new Promise(resolve=>setTimeout(resolve,10))
+      check(get('source').textContent.includes('inventory matched · 2 groups'),'group count')
+      check(!get('save').disabled,'inventory recovery')
+      get('rawInventory').value='null'
+      get('grade').value=2
+      get('stage').click()
+      check(get('draftStatus').textContent.includes('Draft changed'),'changed groups')
+      get('scoreRuns').click()
+      check(get('save').disabled,'null inventory')
+      get('restoreRuns').click()
+      check(get('rawInventory').value==='','reset groups')
       status.textContent='passed'
     }catch(error){status.textContent=error.message}
   },25)
