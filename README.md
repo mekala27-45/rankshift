@@ -193,3 +193,30 @@ The bounds allow independent orderings across queries and systems. A
 shared deterministic tie-break can narrow them. These are extremes, not
 probabilities. Paired scores alone cannot reconstruct ties, so /audit
 and cli.mjs retain the original paired rule.
+
+### Distinguish true ties from rounding
+
+Try two candidate scores of `0.30000000000000001` and `.3` at cutoff 1.
+If only the first result is relevant, the score is 1. Converting the
+tokens to JavaScript numbers before sorting gives a false tie and a
+score of 0.5. **Inspect rounding risk** jumps to affected queries even
+when the current filter hides them.
+
+Raw scores are decimal text. The comparator uses sign, decimal position
+and significant digits. It never expands a power of ten. Equal values
+such as `12e-2` and `.1200` still share credit. Each token can have up
+to 128 characters and an explicit exponent from -10000 to 10000.
+Values that convert to infinity are rejected. Only ordering uses decimal
+keys. Discounted gains and aggregate metrics still use floating point.
+
+The exported `collapsedBoundaries` field counts adjacent distinct score
+levels per query and run that would coincide in binary64, including
+levels below the cutoff. The count alone does not establish a change
+in ranking quality. Precision lost before export cannot be recovered.
+
+Run `python3 compare_decimal.py` for a seeded stress check against
+[Python Decimal](https://docs.python.org/3/library/decimal.html).
+Across 3,000 synthetic pairs of signed adjacent 20-digit coefficients
+and equivalent spellings, binary64 disagreed on 2,000 top-one scores.
+The decimal comparator agreed on all 3,000. These cases deliberately
+concentrate on rounding boundaries.

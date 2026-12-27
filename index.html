@@ -57,7 +57,7 @@ textarea{display:block;width:100%;margin-top:6px;height:10rem;background:#070f1b
 <details><summary>Check for missing queries</summary><p>Load a JSON object with pairs and inventory. The inventory is a list of groups, each containing the query IDs expected before scoring. A plain array checks only the pairs supplied.</p></details>
 <details id="raw">
 <summary>Score two search runs from raw results</summary>
-<p>Start with three synthetic help searches or paste your own TREC rows. The score orders each run. Equal scores share credit across all possible orders, even at the cutoff. Unjudged documents receive zero. Each query is its own group.</p>
+<p>Start with three synthetic help searches or paste your own TREC rows. Scores are ordered as written, preserving all decimal digits. Equal scores share credit across all possible orders, even at the cutoff. Unjudged documents receive zero. Each query is its own group.</p>
 <div class="editors">
 <label>Judgments · query / 0 / doc / grade<textarea id="judged" spellcheck="false"></textarea></label>
 <label>Baseline · six columns<textarea id="before" spellcheck="false"></textarea></label>
@@ -165,6 +165,18 @@ function render() {
     const {guaranteed,possible,sensitive}=r.tiePolicy
     panel.textContent='Expected scores: '+r.expectedDecision+' ('+r.severe+' flagged). Across independent tie orders, '+
       guaranteed+' to '+possible+' queries reach the loss threshold.'
+    const collisions=r.evidence.filter(e=>e.base.collapsedBoundaries||e.candidate.collapsedBoundaries)
+    if(collisions.length){
+      const show=make('button','Inspect rounding risk ('+collisions.length+')')
+      let index=0
+      show.onclick=()=>{
+        $('#filter').selectedIndex=4
+        $('#search').value=''
+        selected=collisions[index++%collisions.length].id
+        table()
+      }
+      panel.append(show)
+    }
     if(sensitive.length){
       const jump=make('button','Inspect uncertain query')
       let cursor=0
@@ -210,6 +222,9 @@ function inspect(index, focus=false){
       '. Expected unjudged results in top '+data.k+' (base / new) '+
       detail.base.unjudged.toFixed(2)+' / '+detail.candidate.unjudged.toFixed(2)+'.':
       'No positive judgments. Both scores are zero by convention.'
+    const lost=detail.base.collapsedBoundaries+detail.candidate.collapsedBoundaries
+    if(lost)$('#bounds').textContent+=' Decimal comparison preserved '+lost+
+      (lost===1?' distinction':' distinctions')+' that rounding would erase.'
   }
   $('#inspect').textContent='Query '+row.id
   $('#compare').textContent=row.base.toFixed(4)+' → '+row.candidate.toFixed(4)+'  ('+fmt(row.delta)+')'

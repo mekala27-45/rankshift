@@ -76,6 +76,16 @@ function exercise(){
       get('scoreRuns').click()
       await new Promise(resolve=>setTimeout(resolve,10))
       check(!get('save').disabled,'failed to recover raw runs')
+      get('cutoff').value=1
+      get('budget').value=0
+      get('judged').value='q 0 hit 1'
+      get('before').value='q Q0 hit 1 1 a'
+      get('after').value='q Q0 hit 1 0.30000000000000001 b\nq Q0 miss 2 .3 b'
+      get('scoreRuns').click()
+      await new Promise(resolve=>setTimeout(resolve,10))
+      check(get('decision').textContent.includes('WITHIN BUDGET'),'false decimal tie')
+      get('tiePolicy').querySelector('button').click()
+      check(get('bounds').textContent.includes('preserved 1 distinction'),'rounding evidence')
       status.textContent='passed'
     }catch(error){status.textContent=error.message}
   },25)

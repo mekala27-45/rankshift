@@ -1,5 +1,32 @@
 import {audit, isSevere} from './audit.mjs'
 
+// A run score is an ordering key. Preserve its decimal digits even if two
+// different values round to the same binary64 number. Never expand exponents.
+function scoreKey(text, fail) {
+  if (text.length > 128) fail('score exceeds 128 characters')
+  const parts = /^([+-]?)(\d+(?:\.\d*)?|\.\d+)(?:e([+-]?\d+))?$/i.exec(text)
+  if (!parts || !Number.isFinite(Number(text))) fail('invalid score')
+  const exponent = Number(parts[3] ?? 0)
+  if (Math.abs(exponent) > 10000) fail('score exponent out of range')
+  const [whole, fraction=''] = parts[2].split('.')
+  const digits = (whole + fraction).replace(/^0+/, '')
+  if (!digits) return {sign:0, power:0, digits:'', rounded:0}
+  return {
+    sign:parts[1] === '-' ? -1 : 1,
+    power:digits.length - fraction.length + exponent,
+    digits:digits.replace(/0+$/, ''),
+    rounded:Number(text)
+  }
+}
+
+function compareScores(a, b) {
+  if (a.sign !== b.sign) return a.sign - b.sign
+  if (a.power !== b.power) return a.sign * (a.power - b.power)
+  // After removing trailing zeros, the shorter of two prefixes is smaller.
+  if (a.digits === b.digits) return 0
+  return a.digits < b.digits ? -a.sign : a.sign
+}
+
 // Restricted TREC text format. Scores order the run. Ranks are metadata.
 function parse(text, name, judgments=false) {
   if (typeof text!=='string' || text.length>2000000 || new TextEncoder().encode(text).length>2000000)
@@ -15,19 +42,20 @@ function parse(text, name, judgments=false) {
     if(fields.length!==(judgments?4:6)||id.length>128||doc.length>128)
       fail('invalid columns or identifier length')
     if(++count>100000)fail('too many rows')
+    let value
     if(judgments){
       if(!/^\d+$/.test(rank)||!Number.isSafeInteger(+rank))fail('expected a nonnegative grade')
+      value=+rank
     }else{
       if(!/^\d+$/.test(rank)||!Number.isSafeInteger(+rank)||+rank<0)fail('invalid rank')
-      if(!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(score)||!Number.isFinite(+score))
-        fail('invalid score')
+      value=scoreKey(score, fail)
       if(tag!==undefined&&tag!==run)fail('multiple run tags')
       tag=run
     }
     if(!queries.has(id))queries.set(id,new Map())
     const docs=queries.get(id)
     if(docs.has(doc))fail('duplicate query and document')
-    docs.set(doc,judgments?+rank:+score)
+    docs.set(doc,value)
   }
   if(!queries.size||queries.size>10000)throw Error(name+' needs 1 to 10,000 queries')
   return queries
@@ -35,11 +63,17 @@ function parse(text, name, judgments=false) {
 
 const discount=i=>1/Math.log2(i+2)
 function evaluate(run,labels,k,ideal){
-  const sorted=[...run].sort((a,b)=>b[1]-a[1])
+  const sorted=[...run].sort((a,b)=>compareScores(b[1],a[1]))
+  // Count distinct score boundaries lost to rounding within this query.
+  let collapsedBoundaries=0
+  for(let i=1;i<sorted.length;i++){
+    const prev=sorted[i-1][1], next=sorted[i][1]
+    if(prev.rounded===next.rounded && compareScores(prev,next)!==0)collapsedBoundaries++
+  }
   let expected=0, low=0, high=0, unjudged=0, tiedSlots=0
   for(let start=0,end;start<sorted.length&&start<k;start=end){
     end=start+1
-    while(end<sorted.length&&sorted[end][1]===sorted[start][1])end++
+    while(end<sorted.length&&compareScores(sorted[end][1],sorted[start][1])===0)end++
     // Include the entire tie even if the cutoff splits it.
     const gains=sorted.slice(start,end).map(([doc])=>labels.get(doc)??0).sort((a,b)=>a-b)
     const mean=gains.reduce((sum,x)=>sum+x,0)/gains.length
@@ -56,7 +90,7 @@ function evaluate(run,labels,k,ideal){
     }
   }
   const normalize=x=>ideal?Math.min(1,x/ideal):0
-  return {score:normalize(expected),low:normalize(low),high:normalize(high),unjudged,tiedSlots}
+  return {score:normalize(expected),low:normalize(low),high:normalize(high),unjudged,tiedSlots,collapsedBoundaries}
 }
 
 export function compareRuns(qrels,baseline,candidate,k=10){
