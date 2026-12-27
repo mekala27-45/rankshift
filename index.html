@@ -34,10 +34,6 @@ td:first-child,th:first-child{text-align:left}.track{width:30%;min-width:95px;ba
 tr:hover{background:#182741}details{margin-top:22px;color:var(--muted)}#error{color:var(--rose)}#summary{overflow-wrap:anywhere}
 @media(max-width:880px){.workspace{grid-template-columns:1fr}aside{border-left:0;border-top:1px solid var(--line)}#plot{height:140px;gap:1px}#save{margin-left:0}}
 @media(max-width:580px){.stats{grid-template-columns:1fr 1fr}.tools,.row{gap:8px}.legend{gap:9px}#search{width:130px}.tools>*{flex:auto}#plot{gap:0}nav{padding:10px 0}}
-#stress{margin-top:18px;border-top:1px solid var(--line);padding-top:14px;overflow-wrap:anywhere}
-#stress select{max-width:100%;min-width:5em}
-#stress summary{cursor:pointer}
-#scenario{font-variant-numeric:tabular-nums;font-weight:bold}
 </style>
 <nav><b>Rankshift</b><a href="https://github.com/mekala27-45/rankshift">Source ↗</a></nav>
 <main><header><div><small id="source"></small><h1>Which queries got worse?</h1></div>
@@ -46,13 +42,7 @@ tr:hover{background:#182741}details{margin-top:22px;color:var(--muted)}#error{co
 <div class="workspace"><article><div class="stats" id="stats"></div>
 <div id="strip" aria-hidden="true"></div><div class="legend" id="legend"></div>
 <div id="plot" role="group" aria-label="Score change by query"></div>
-<div id="caption">Loading paired scores…</div><p id="interval"></p>
-<details id="stress"><summary>Does one group drive the result?</summary>
-<p id="range"></p>
-<label>Omit one group <select id="omit"></select></label>
-<p id="scenario" aria-live="polite"></p>
-<small>Each remaining query counts equally. This diagnostic leaves the full release decision unchanged.</small>
-</details></article>
+<div id="caption">Loading paired scores…</div><p id="interval"></p></article>
 <aside><div class="controls"><small>Query inspector</small><div class="row"><button id="prev" aria-label="Previous query">←</button><button id="next" aria-label="Next query">→</button></div></div>
 <div aria-live="polite"><h2 id="inspect"></h2><div id="compare"></div><div id="position"></div></div>
 <section id="policy"><div class="row"><label>Loss ≥ <input id="limit" type="number" min="0.001" max="1" step="0.001" value="0.100"></label>
@@ -69,11 +59,6 @@ const $ = s => document.querySelector(s)
 const fmt = x => (x>0?'+':'')+x.toFixed(4)
 const make = (tag,text) => {const el=document.createElement(tag);el.textContent=text;return el}
 let data, report, label, selected, visible=[]
-function previewGroup(){
-  const x=report.sensitivity?.omissions[$('#omit').selectedIndex]
-  $('#scenario').textContent=x?x.retained+' queries remain · mean change '+fmt(x.change)+' · '+(x.change>0?'gain':x.change<0?'loss':'tie'):''
-}
-$('#omit').onchange=previewGroup
 function render() {
   const r=report
   $('#source').textContent=label+' / '+r.total+' queries'
@@ -89,21 +74,6 @@ function render() {
   $('#interval').textContent=r.interval?'95% bootstrap interval for mean change   '+r.interval.map(fmt).join(' to ')+'   ·   '+r.groups+' groups':'Only one group. No interval available.'
   $('#decision').textContent=r.decision+' · '+r.severe+' flagged'
   $('#decision').style.background=r.severe>r.budget?'#f8d3bd':'#aeefda'
-  const s=r.sensitivity
-  $('#stress').hidden=!s
-  $('#range').textContent=s?'Mean change ranges from '+fmt(s.low.change)+' to '+fmt(s.high.change)+' across '+r.groups+' omissions.':''
-  const select=$('#omit')
-  select.replaceChildren()
-  if(s){
-    const options=document.createDocumentFragment()
-    for(const x of s.omissions){
-      const option=make('option',x.group)
-      option.selected=x===s.low
-      options.append(option)
-    }
-    select.append(options)
-  }
-  previewGroup()
   $('#summary').textContent=r.losses?'Largest loss on query '+r.rows[0].id+' ('+fmt(r.rows[0].delta)+')':'No observed losses.'
   table()
 }
@@ -186,7 +156,7 @@ $('#file').onchange=async e=>{
     if(file.size>2000000)throw Error()
     const next=JSON.parse(await file.text())
     $('#search').value='';update(next,'Local scores')
-  }catch{$('#save').disabled=true;$('#error').textContent='Expected valid JSON up to 2 MB. Last valid results shown.'}
+  }catch{$('#error').textContent='Expected valid JSON up to 2 MB. Last valid results shown.'}
 }
 $('#reset').onclick=reset
 $('#limit').onchange=$('#budget').onchange=()=>update()
