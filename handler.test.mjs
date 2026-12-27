@@ -22,3 +22,14 @@ test('API applies caller policy and serves only dashboard assets', async()=>{
     assert.equal(response.status,url.startsWith('/..')?404:200)
   }
 })
+
+test('POST /runs checks the frozen population before returning a report',async()=>{
+  const {example:[qrels,baseline,candidate]}=await import('./retrieval.mjs')
+  const post=inventory=>request(JSON.stringify({qrels,baseline,candidate,inventory}),'application/json','/runs')
+  const groups=[['reset','refund'],['export']]
+  const ok=await post(groups)
+  assert.equal(ok.status,200)
+  assert.deepEqual(JSON.parse(ok.data).coverage,{queries:3,groups:2})
+  assert.equal((await post([...groups,['lost']])).status,400)
+  assert.equal((await post(null)).status,400)
+})

@@ -1,6 +1,7 @@
+import {parseJSON} from './input.mjs'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-const read = name => JSON.parse(readFileSync(join(process.argv[2], name+'.json'), 'utf8'))
+const read = name => parseJSON(readFileSync(join(process.argv[2], name+'.json')))
 function extract(rows, groups) {
   const pairs = new Map()
   groups.forEach((ids, i) => {

@@ -26,7 +26,7 @@ output{background:#f8d3bd;color:#342432;padding:6px 10px;border-radius:6px}
 input,button,select,.upload{max-width:100%;font:14px system-ui;border-radius:8px;padding:10px 13px;border:1px solid #3a4b67;color:var(--ink);background:#14223b}
 input[type=number]{width:92px}button,.upload,summary{cursor:pointer}button:hover,select:hover{border-color:var(--mint)}
 .upload,#save{background:var(--mint);color:#082725;text-transform:none;font-weight:650}
-:focus-visible,.upload:focus-within{outline:3px solid #ffdd85;outline-offset:2px}#file{position:absolute;opacity:0;width:1px;height:1px}
+:focus-visible,.upload:focus-within{outline:3px solid #ffdd85;outline-offset:2px}#file,#replayFile{position:absolute;opacity:0;width:1px;height:1px}
 .tools{margin:26px 0 14px}#save{margin-left:auto}#search{width:165px}
 .scroll{overflow:auto;max-height:450px}table{border-collapse:collapse;width:100%;text-align:right;font:14px monospace}
 td,th{padding:13px 10px;white-space:nowrap;border-bottom:1px solid var(--line)}th{position:sticky;top:0;background:var(--panel);z-index:1}
@@ -34,34 +34,238 @@ td:first-child,th:first-child{text-align:left}.track{width:30%;min-width:95px;ba
 tr:hover{background:#182741}details{margin-top:22px;color:var(--muted)}#error{color:var(--rose)}#summary{overflow-wrap:anywhere}
 @media(max-width:880px){.workspace{grid-template-columns:1fr}aside{border-left:0;border-top:1px solid var(--line)}#plot{height:140px;gap:1px}#save{margin-left:0}}
 @media(max-width:580px){.stats{grid-template-columns:1fr 1fr}.tools,.row{gap:8px}.legend{gap:9px}#search{width:130px}.tools>*{flex:auto}#plot{gap:0}nav{padding:10px 0}}
+#mix{display:grid;grid-template-columns:1fr 1.2fr;gap:clamp(18px,4vw,60px);padding:24px 0;border-block:1px solid var(--line);margin-top:24px}
+#mix>div{min-width:0}#mix h2{margin:6px 0;font-size:clamp(20px,2.2vw,29px);line-height:1.2}
+#mix p,#boundary,#transfers{color:var(--muted);font-size:14px}
+#mix svg{display:block;width:100%;background:repeating-linear-gradient(90deg,transparent 0 19.8%,#233049 19.8% 20%)}
+#shift{width:100%;accent-color:var(--mint);padding:0;height:36px;margin:0 0 10px}
+#estimate{font:600 20px/1.6 ui-monospace,monospace}
+.axis{display:flex;justify-content:space-between;color:var(--muted);font-size:12px;margin:4px 0 10px}
+#mix details{margin-top:10px}#transfers{max-height:160px;overflow:auto;overflow-wrap:anywhere;padding-left:34px}
+@media(max-width:800px){#mix{grid-template-columns:1fr}}
+#raw{padding:14px 0;border-bottom:1px solid var(--line);margin-bottom:14px}
+#raw summary{color:var(--mint);font-weight:bold}
+.editors{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:12px}
+#rawInventory{height:4rem}
+textarea{display:block;width:100%;margin-top:6px;height:10rem;background:#070f1b;color:var(--ink);padding:10px;resize:vertical;font:13px/1.6 monospace;border:1px solid #536884;border-radius:6px}
+#bounds{font-size:14px;color:#c9d9f4}#scoreRuns{background:var(--mint);color:#082725}
+#tiePolicy{border-left:3px solid #ffda86;padding:4px 10px;margin-top:14px;font-size:14px}
+#tiePolicy button{display:block;margin-top:9px}
+#queue{border-top:2px solid #ffda86;padding:18px 0}
+#queue h2,#queue h3{margin:0;overflow-wrap:anywhere}
+#case{display:flex;gap:18px;flex-wrap:wrap;align-items:center;padding:18px;margin:14px 0;background:#14223b}
+#case h3{flex:1 1 240px;min-width:0}
+.scenario{font-size:13px;color:var(--muted)}
+#actual{color:var(--mint)}#simulated{color:#ffda86}
+#influence{border-bottom:1px solid var(--line);padding:18px 0;overflow-wrap:anywhere}
+#influence summary{color:var(--mint);font-weight:650}
+#omitted{font:16px/1.6 ui-monospace,monospace}
+#swaps{margin-top:16px;padding-top:12px;border-top:1px solid var(--line)}
+#swaps summary{color:var(--mint);cursor:pointer}
+#distribution{display:flex;gap:3px;align-items:end;height:96px;border-bottom:1px solid var(--muted)}
+#distribution i{flex:1;background:#8ca4d8}
+#distribution i.tail{background:var(--rose)}
+#distribution i.current{outline:2px solid white}
+#bin{width:100%;accent-color:var(--mint)}
+#swapReadout{display:block;overflow-wrap:anywhere}
+#replay{min-width:0;margin:18px 0 0;border:1px solid var(--line);padding:14px}
+#replay legend{color:var(--mint);padding:0 6px}#replay p{margin:0 0 12px}
+#pack:disabled{opacity:.55;cursor:default}
 </style>
 <nav><b>Rankshift</b><a href="https://github.com/mekala27-45/rankshift">Source ↗</a></nav>
 <main><header><div><small id="source"></small><h1>Which queries got worse?</h1></div>
 <div class="row"><label class="upload">Load pairs<input type="file" id="file" accept=".json"></label><button id="reset">Reset</button></div></header>
+<details><summary>Check for missing queries</summary><p>Load a JSON object with pairs and inventory. The inventory is a list of groups, each containing the query IDs expected before scoring. A plain array checks only the pairs supplied.</p></details>
+<details id="raw">
+<summary>Score two search runs from raw results</summary>
+<p>Start with three synthetic help searches or paste your own TREC rows. Scores are ordered as written, preserving all decimal digits. Equal scores share credit across all possible orders, even at the cutoff. Unjudged documents receive zero. Without an inventory, each judged query forms its own group.</p>
+<div class="editors">
+<label>Judgments · query / 0 / doc / grade<textarea id="judged" spellcheck="false"></textarea></label>
+<label>Baseline · six columns<textarea id="before" spellcheck="false"></textarea></label>
+<label>Candidate · six columns<textarea id="after" spellcheck="false"></textarea></label>
+</div>
+<p>Run columns in order are query, Q0, document, rank, score and run name. Use one run name per box. The editors are drafts until you score them.</p>
+<label>Frozen query groups (optional JSON)
+<textarea id="rawInventory" rows="2" spellcheck="false" aria-describedby="groupHelp" placeholder='[["reset","refund"],["export"]]'></textarea></label>
+<p id="groupHelp">Use IDs saved before retrieval. Related queries are sampled together. Leave blank to check only against judgments.</p>
+<div class="row"><label>Cutoff <input type="number" min="1" max="1000" value="2" id="cutoff"></label>
+<button id="scoreRuns">Score runs</button><button id="restoreRuns">Restore example</button></div>
+<fieldset id="replay"><legend>Reproduce this comparison</legend>
+<p>Save the scored text, query groups, cutoff and loss policy in one local file. It includes raw IDs and judgments. Opening a replay replaces these drafts and recomputes the result. Limit 2 MB.</p>
+<div class="row"><button id="pack" disabled>Save replay</button>
+<label class="upload">Open replay<input type="file" id="replayFile" accept=".json"></label>
+<span id="replayStatus" role="status"></span></div></fieldset>
+</details>
 <div id="error" role="alert"></div>
 <div class="workspace"><article><div class="stats" id="stats"></div>
 <div id="strip" aria-hidden="true"></div><div class="legend" id="legend"></div>
 <div id="plot" role="group" aria-label="Score change by query"></div>
-<div id="caption">Loading paired scores…</div><p id="interval"></p></article>
+<div id="caption">Loading paired scores…</div><p id="interval"></p>
+<details id="swaps">
+ <summary id="swapTitle"></summary>
+ <p id="swapResult"></p>
+ <p>Swap the two systems within whole groups. The bars count absolute mean changes on a square-root scale. Peach marks bins containing results at least as extreme as observed.</p>
+ <div id="distribution" aria-hidden="true"></div>
+ <div class="axis"><span>0</span><span id="maxSwap"></span></div>
+ <label for="bin">Explore the 24 ranges</label>
+ <input id="bin" type="range" min="0" max="23" step="1">
+ <output for="bin" id="swapReadout" aria-live="polite"></output>
+ <p>This assumes independent groups and exchangeable system labels under the null. It tests the mean, not the release budget. Raw runs use expected scores across ties.</p>
+</details></article>
 <aside><div class="controls"><small>Query inspector</small><div class="row"><button id="prev" aria-label="Previous query">←</button><button id="next" aria-label="Next query">→</button></div></div>
-<div aria-live="polite"><h2 id="inspect"></h2><div id="compare"></div><div id="position"></div></div>
+<div aria-live="polite"><h2 id="inspect"></h2><div id="compare"></div><div id="position"></div><div id="bounds"></div></div>
 <section id="policy"><div class="row"><label>Loss ≥ <input id="limit" type="number" min="0.001" max="1" step="0.001" value="0.100"></label>
 <label>Allowed count <input id="budget" type="number" min="0" value="0"></label><output id="decision"></output></div>
-<div id="summary"></div></section></aside></div>
+<div id="summary"></div>
+<div id="tiePolicy" role="status" hidden></div></section></aside></div>
+<details id="influence" hidden>
+  <summary id="impactTitle"></summary>
+  <p>Leave out one whole group at a time. The loss threshold and allowed count stay fixed. Decision changes come first, then the largest shifts in mean score. This diagnostic leaves the full audit unchanged.</p>
+  <p role="status" id="omitted"></p>
+  <div class="row"><button id="prevGroup">Previous group</button><button id="nextGroup">Next group</button></div>
+  <p id="members"></p>
+</details>
+<section id="queue" hidden aria-labelledby="queueTitle">
+  <div class="row"><h2 id="queueTitle">Which missing judgment matters most?</h2><small id="queueCount"></small></div>
+  <p id="assumption"></p>
+  <div id="reviewBody">
+    <div class="row"><button id="backLabel">Previous</button>
+      <button id="nextLabel">Next</button><button id="inspectLabel">Inspect query</button></div>
+    <div id="case" aria-live="polite">
+      <h3 id="pairName"></h3>
+      <div class="scenario">Observed change <strong id="actual"></strong></div>
+      <div class="scenario">Hypothetical change <strong id="simulated"></strong></div>
+    </div>
+    <p>Review the document independently. To record a judgment, enter a grade, add it to the draft and choose Score runs. The scenario never supplies a label automatically.</p>
+    <div class="row"><label>Grade <input type="number" min="0" step="1" id="grade"></label>
+      <button id="stage">Add to draft</button><span role="status" id="draftStatus"></span></div>
+  </div>
+</section>
+<section id="mix" aria-labelledby="mixTitle">
+ <div><small>Scenario / query groups</small><h2 id="mixTitle">Can a change in traffic erase the gain?</h2>
+ <p>Move traffic from groups that gained most to those that gained least. Each group can grow to twice its original share. Scores within each group stay fixed.</p>
+ <label for="shift">Maximum traffic moved · <span id="percent"></span></label>
+ <input type="range" min="0" max="50" step="0.1" value="3" id="shift">
+ <div class="row"><button id="observed">Original mix</button><button id="cross">First nonpositive mix</button></div>
+ </div>
+ <div><small>Worst mean change · all queries</small>
+ <div id="estimate" role="status"></div>
+ <svg viewBox="0 0 500 132" aria-hidden="true">
+  <path id="zero" stroke="#91a0b9" stroke-dasharray="4 4"/>
+  <path id="curve" stroke="#61ecd0" stroke-width="3" fill="none"/>
+  <path id="mark" stroke="#fff" stroke-width="1"/>
+  <circle id="point" r="6" fill="#fff"/>
+ </svg>
+ <div class="axis"><span>0% moved</span><span id="axisEnd"></span></div>
+ <div id="boundary"></div>
+ <details><summary id="transferCount"></summary><ol id="transfers"></ol></details>
+ </div>
+</section>
 <div class="tools"><select id="filter" aria-label="Outcome"><option>Losses</option><option>Flagged</option><option>Wins</option><option>Ties</option><option>All</option></select>
 <input id="search" aria-label="Query ID" placeholder="Find query ID"><span id="count"></span><button id="save">Export full audit ↓</button></div>
 <div class="scroll" tabindex="0" role="region" aria-label="Paired scores"><table><thead><tr><th>Query</th><th>Base</th><th>New</th><th>Change</th><th class="track">−1 to +1</th><th>Flag</th></tr></thead><tbody></tbody></table></div>
 <details><summary>Method and file format</summary><p>Higher scores are better. The sample compares base and fine-tuned encoder nDCG@10 on Hardcase. Each query has equal weight. The interval resamples entire groups with replacement 2,000 times. Few independent groups can make intervals unreliable. The loss rule is illustrative and checks only the count of large losses.</p>
 <p>Load a JSON array up to 2 MB with 1 to 10,000 rows. Example <code>[{"id":"q1","group":"g1","base":0.8,"candidate":0.5}]</code>. Omit group for independent queries. Files stay in this browser. <a href="sample.json">Sample data</a></p></details></main>
 <script type="module">
-import {audit} from './audit.mjs'
+import {parseJSON} from './input.mjs'
+import {compareRuns,example,auditComparison,readReplay,packReplay} from './retrieval.mjs'
+import {audit,stress} from './audit.mjs'
 const $ = s => document.querySelector(s)
 const fmt = x => (x>0?'+':'')+x.toFixed(4)
 const make = (tag,text) => {const el=document.createElement(tag);el.textContent=text;return el}
-let data, report, label, selected, visible=[]
+let evidence=new Map(), data, report, label, selected, visible=[]
+const pct = fraction => Number((100*fraction).toFixed(4))+'%'
+function drawMix(){
+  if(!report)return
+  const budget=$('#shift').valueAsNumber/100
+  const result=stress(report,budget)
+  const {moves,breakEven}=report.traffic
+  const end=Math.max(0.05,budget,moves.at(-1)?.moved??0)
+  const last=moves.at(-1)?.change??report.change
+  const scale=Math.max(1e-12,Math.abs(report.change),Math.abs(last))
+  const x=v=>8+484*v/end, y=v=>66-56*v/scale
+  $('#percent').textContent=pct(budget)
+  $('#axisEnd').textContent=pct(end)+' budget'
+  $('#shift').setAttribute('aria-valuetext',pct(budget))
+  $('#estimate').textContent=fmt(result.change)+' · '+pct(result.moved)+' moved'
+  $('#estimate').style.color=result.change<0?'var(--rose)':'var(--ink)'
+  $('#boundary').textContent=(breakEven===null?'The gain survives every allowed mix.':
+    breakEven===0?'The observed mean is already nonpositive.':
+    'Gain reaches zero at '+pct(breakEven)+' moved.')+' Dashed line = zero. This is a stress test, not a forecast.'
+  $('#cross').disabled=breakEven===null||breakEven===0
+  $('#zero').setAttribute('d','M8 66H492')
+  const path=['M8 '+y(report.change),...moves.map(m=>'L'+x(m.moved)+' '+y(m.change)),'H492']
+  $('#curve').setAttribute('d',path.join(' '))
+  $('#mark').setAttribute('d','M'+x(budget)+' 0V132')
+  $('#point').setAttribute('cx',x(budget))
+  $('#point').setAttribute('cy',y(result.change))
+  $('#transferCount').textContent='Inspect group transfers ('+result.transfers.length+')'
+  $('#transfers').replaceChildren(...result.transfers.map(t=>make('li',t.from+' → '+t.to+' · '+pct(t.mass))))
+}
+$('#shift').oninput=drawMix
+$('#observed').onclick=()=>{$('#shift').value=0;drawMix()}
+$('#cross').onclick=()=>{
+  $('#shift').value=Math.ceil(report.traffic.breakEven*1000)/10
+  drawMix()
+}
+function showInfluence(){
+  const study=report.leaveOneOut
+  $('#influence').hidden=!study
+  if(!study)return
+  const {flips,cases}=study
+  $('#impactTitle').textContent='Leave one group out · decision changes in '+flips+' of '+cases.length+' cases'
+  let cursor=0
+  function show(index){
+    cursor=(index+cases.length)%cases.length
+    const c=cases[cursor]
+    const count=c.guaranteed===c.possible?c.guaranteed:c.guaranteed+' to '+c.possible
+    $('#omitted').textContent=(cursor+1)+' / '+cases.length+' · Without group '+c.group+
+      ' · '+c.remaining+' queries · mean '+fmt(c.change)+' · '+count+' flagged · '+c.decision
+    const ids=report.rows.filter(r=>r.group===c.group).map(r=>r.id)
+    $('#members').textContent='Omitted query IDs · '+ids.slice(0,12).join(', ')+
+      (ids.length>12?' and '+(ids.length-12)+' more in the export':'')
+  }
+  $('#prevGroup').onclick=()=>show(cursor-1)
+  $('#nextGroup').onclick=()=>show(cursor+1)
+  show(0)
+}
+function showSwaps(){
+  const r=report.randomization
+  const sampled=r.method==='sampled'
+  $('#swaps').hidden=false
+  $('#swapTitle').textContent='Group swaps · '+r.method+' two-sided p = '+Number(r.p.toPrecision(4))
+  $('#swapResult').textContent=r.active+' groups with nonzero totals. '+r.extreme+' of '+r.draws+
+    (sampled?' sampled swaps':' possible assignments')+' reached an absolute mean change of '+
+    r.observed.toPrecision(5)+' or more.'+(sampled?' The estimate adds one to both counts.':'')
+  const peak=Math.max(...r.bins.map(b=>b.count))
+  const bars=r.bins.map(b=>{
+    const el=make('i','')
+    if(b.extreme)el.classList.add('tail')
+    el.style.height=(100*Math.sqrt(b.count/peak))+'%'
+    return el
+  })
+  $('#distribution').replaceChildren(...bars)
+  $('#maxSwap').textContent=r.maximum.toPrecision(5)
+  const slider=$('#bin')
+  slider.value=r.maximum?Math.min(23,Math.floor(24*r.observed/r.maximum)):0
+  slider.disabled=!r.maximum
+  slider.oninput=()=>{
+    const i=slider.valueAsNumber, b=r.bins[i]
+    bars.forEach((el,j)=>el.classList.toggle('current',i===j))
+    const edge=n=>(n*r.maximum/24).toPrecision(4)
+    const label=edge(i)+' to '+edge(i+1)+' · '+b.count+' total · '+b.extreme+' at least as extreme'
+    $('#swapReadout').textContent=label
+    slider.setAttribute('aria-valuetext',label)
+  }
+  slider.oninput()
+}
 function render() {
+  showSwaps()
+  showInfluence()
+  showReview()
+  drawMix()
   const r=report
-  $('#source').textContent=label+' / '+r.total+' queries'
+  $('#source').textContent=label+' / '+r.total+' queries' + (r.coverage?' · inventory matched · '+r.groups+' groups':' · inventory unchecked')
   $('#stats').replaceChildren(...[['Baseline',r.base.toFixed(4)],['Candidate',r.candidate.toFixed(4)],['Mean change',fmt(r.change)],['Lost all credit',r.lostAll]].map(([k,v])=>{
     const d=make('div','');d.append(make('small',k),make('strong',v));return d
   }))
@@ -72,12 +276,51 @@ function render() {
     const item=make('span',r[key]+' '+key);item.style.color=color;$('#legend').append(item)
   }
   $('#interval').textContent=r.interval?'95% bootstrap interval for mean change   '+r.interval.map(fmt).join(' to ')+'   ·   '+r.groups+' groups':'Only one group. No interval available.'
+  const panel=$('#tiePolicy')
+  panel.hidden=!r.tiePolicy
+  panel.replaceChildren()
+  if(r.tiePolicy){
+    const {guaranteed,possible,sensitive}=r.tiePolicy
+    panel.textContent='Expected scores: '+r.expectedDecision+' ('+r.severe+' flagged). Across independent tie orders, '+
+      guaranteed+' to '+possible+' queries reach the loss threshold.'
+    const collisions=r.evidence.filter(e=>e.base.collapsedBoundaries||e.candidate.collapsedBoundaries)
+    if(collisions.length){
+      const show=make('button','Inspect rounding risk ('+collisions.length+')')
+      let index=0
+      show.onclick=()=>{
+        $('#filter').selectedIndex=4
+        $('#search').value=''
+        selected=collisions[index++%collisions.length].id
+        table()
+      }
+      panel.append(show)
+    }
+    if(sensitive.length){
+      const jump=make('button','Inspect uncertain query')
+      let cursor=0
+      jump.onclick=()=>{
+        const item=sensitive[cursor++%sensitive.length]
+        $('#filter').selectedIndex=4
+        $('#search').value=''
+        selected=item.id
+        table()
+        jump.textContent=sensitive.length>1?'Next uncertain query':'Inspect uncertain query'
+      }
+      panel.append(jump)
+    }
+  }
   $('#decision').textContent=r.decision+' · '+r.severe+' flagged'
   $('#decision').style.background=r.severe>r.budget?'#f8d3bd':'#aeefda'
+  if(r.tiePolicy){
+    $('#decision').textContent=r.decision+' · tie check'
+    $('#decision').style.background=r.decision==='REVIEW'?'#ffda86':
+      r.decision==='HOLD'?'#f8d3bd':'#aeefda'
+  }
   $('#summary').textContent=r.losses?'Largest loss on query '+r.rows[0].id+' ('+fmt(r.rows[0].delta)+')':'No observed losses.'
   table()
 }
 function inspect(index, focus=false){
+  $('#bounds').textContent=''
   const total=visible.length
   $('#prev').disabled=$('#next').disabled=total<2
   $('#plot').replaceChildren()
@@ -89,6 +332,18 @@ function inspect(index, focus=false){
   }
   const i=(index+total)%total, row=visible[i]
   selected=row.id
+  const detail=evidence.get(row.id)
+  if(detail){
+    const span=x=>x.low.toFixed(4)+' to '+x.high.toFixed(4)
+    $('#bounds').textContent=detail.ideal?
+      'Possible scores across tied orders. Base '+span(detail.base)+'. New '+span(detail.candidate)+
+      '. Expected unjudged results in top '+data.k+' (base / new) '+
+      detail.base.unjudged.toFixed(2)+' / '+detail.candidate.unjudged.toFixed(2)+'.':
+      'No positive judgments. Both scores are zero by convention.'
+    const lost=detail.base.collapsedBoundaries+detail.candidate.collapsedBoundaries
+    if(lost)$('#bounds').textContent+=' Decimal comparison preserved '+lost+
+      (lost===1?' distinction':' distinctions')+' that rounding would erase.'
+  }
   $('#inspect').textContent='Query '+row.id
   $('#compare').textContent=row.base.toFixed(4)+' → '+row.candidate.toFixed(4)+'  ('+fmt(row.delta)+')'
   $('#compare').style.color=row.delta<0?'var(--rose)':row.delta>0?'var(--mint)':'var(--ink)'
@@ -137,35 +392,201 @@ function table(){
     return tr
   }))
 }
-function update(next=data,name=label){
+let generation=0, ready=false
+function lock(message){
+  ready=false
+  $('#swaps').hidden=true
+  $('#influence').hidden=true
+  $('#error').textContent=message
+  $('#save').disabled=true
+  $('#pack').disabled=true
+  $('#replayStatus').textContent=''
+  $('#tiePolicy').hidden=true
+  $('#queue').hidden=true
+  $('#decision').textContent='NO DECISION'
+  $('#decision').style.background='#f8d3bd'
+}
+function update(){
+  if(!ready)return
   try {
-    report=audit(next,$('#limit').valueAsNumber,$('#budget').valueAsNumber)
-    if(data!==next)selected=null
-    data=next;label=name;$('#error').textContent='';$('#save').disabled=false;render()
-  } catch(e){$('#error').textContent=e.message+'. Last valid results shown.';$('#save').disabled=true}
+    const threshold=$('#limit').valueAsNumber, budget=$('#budget').valueAsNumber
+    report=evidence.size?auditComparison(data,threshold,budget):audit(data.pairs,threshold,budget,data.inventory)
+    $('#error').textContent=''
+    $('#save').disabled=false
+    render()
+    refreshReplay()
+  } catch(e){
+    lock(e.message+'. Last valid results shown.')
+    ready=true // The input was valid. Allow the reviewer to repair the policy.
+  }
 }
-async function reset(){
-  $('#limit').value='0.100';$('#budget').value=0;$('#search').value='';$('#filter').selectedIndex=0
-  try {update(await (await fetch('./sample.json')).json(),'Hardcase · nDCG@10')}
-  catch {$('#error').textContent='Sample unavailable. Load a local JSON file.'}
+async function loadScores(read,name,raw=false,commit=null){
+  const ticket=++generation
+  lock('Checking scores…')
+  try{
+    const input=await read()
+    if(ticket!==generation)return
+    const next=Array.isArray(input)?{pairs:input}:input
+    if(!Array.isArray(input)&&!Array.isArray(next?.inventory))
+      throw Error('Supply a pairs array or a bundle with pairs and inventory')
+    // Never enable policy edits on a rejected import.
+    audit(next.pairs,0.1,0,next.inventory)
+    if(commit)commit()
+    evidence=new Map(raw?next.evidence.map(item=>[item.id,item]):[])
+    reviewIndex=0
+    data=next
+    label=raw?name+next.k:name
+    selected=null
+    $('#search').value=''
+    $('#filter').selectedIndex=0
+    ready=true
+    update()
+  }catch(e){
+    if(ticket===generation)lock(e.message+'. Load another file or reset. Previous results are inactive.')
+  }
 }
-$('#file').onchange=async e=>{
+function reset(){
+  $('#shift').value=3
+  $('#limit').value='0.100'
+  $('#budget').value=0
+  loadScores(async()=>{
+    const [pairs,inventory]=await Promise.all(['sample','inventory'].map(async name=>{
+      const res=await fetch('./'+name+'.json')
+      if(!res.ok)throw Error('Sample unavailable')
+      return parseJSON(await res.arrayBuffer())
+    }))
+    return {pairs,inventory}
+  },'Hardcase · nDCG@10')
+}
+$('#file').onchange=e=>{
   const file=e.target.files[0];if(!file)return
   e.target.value=''
-  try {
-    if(file.size>2000000)throw Error()
-    const next=JSON.parse(await file.text())
-    $('#search').value='';update(next,'Local scores')
-  }catch{$('#error').textContent='Expected valid JSON up to 2 MB. Last valid results shown.'}
+  return loadScores(async()=>{
+    if(file.size>2000000)throw Error('File exceeds 2 MB')
+    return parseJSON(await file.arrayBuffer())
+  },'Local scores')
+}
+const editors=['#judged','#before','#after']
+let reviewIndex=0, sourceText
+const currentDraft=()=>[...editors.map(id=>$(id).value),$('#cutoff').value,$('#rawInventory').value]
+function showReview(){
+  const queue=report.review
+  $('#queue').hidden=!queue
+  if(!queue)return
+  const {grade,total,items}=queue
+  $('#reviewBody').hidden=!items.length
+  $('#queueCount').textContent=total? (reviewIndex+1)+' of '+items.length+' shown · '+total+' missing':'All retrieved top positions judged'
+  $('#assumption').textContent=total?
+    'What if one document earned grade '+grade+' in both runs? Ordered by absolute effect on the expected query score difference. The release verdict stays unchanged.':
+    'No missing judgments at this cutoff, including ties.'
+  if(!total)return
+  const item=items[reviewIndex]
+  $('#grade').value=''
+  $('#draftStatus').textContent=''
+  $('#pairName').textContent='Query '+item.id+' / document '+item.doc
+  $('#actual').textContent=fmt(item.observed)
+  $('#simulated').textContent=fmt(item.simulated)
+  $('#backLabel').disabled=reviewIndex===0
+  $('#nextLabel').disabled=reviewIndex===items.length-1
+}
+$('#backLabel').onclick=()=>{reviewIndex--;showReview()}
+$('#nextLabel').onclick=()=>{reviewIndex++;showReview()}
+$('#inspectLabel').onclick=()=>{
+  selected=report.review.items[reviewIndex].id
+  $('#filter').selectedIndex=4
+  $('#search').value=''
+  table()
+  $('#inspect').scrollIntoView({block:'center'})
+}
+$('#stage').onclick=()=>{
+  const status=$('#draftStatus'),grade=$('#grade').valueAsNumber
+  if(!ready||!report?.review||currentDraft().some((value,i)=>value!==sourceText[i])){
+    status.textContent='Draft changed. Score the current runs before adding another grade.'
+    return
+  }
+  if(!Number.isSafeInteger(grade)||grade<0){
+    status.textContent='Enter a nonnegative integer grade.'
+    return
+  }
+  const {id,doc}=report.review.items[reviewIndex]
+  const line=id+' 0 '+doc+' '+grade
+  $('#judged').value=$('#judged').value.trimEnd()+'\n'+line
+  refreshReplay()
+  status.textContent='Added to draft. Score runs to refresh the comparison.'
+  $('#raw').open=true
+  $('#scoreRuns').focus()
+}
+function restoreRuns(){
+  editors.forEach((id,i)=>$(id).value=example[i])
+  $('#rawInventory').value=''
+  $('#cutoff').value=2
+}
+restoreRuns()
+$('#restoreRuns').onclick=()=>{restoreRuns();refreshReplay()}
+$('#scoreRuns').onclick=()=>{
+  sourceText=currentDraft()
+  const k=$('#cutoff').valueAsNumber
+  loadScores(()=>{
+    const raw=$('#rawInventory').value
+    if(new TextEncoder().encode(raw).length>2000000)throw Error('Inventory exceeds 2 MB')
+    const inventory=raw.trim()?JSON.parse(raw):undefined
+    return compareRuns(...editors.map(id=>$(id).value),k,inventory)
+  },'Local runs · nDCG@',true)
 }
 $('#reset').onclick=reset
 $('#limit').onchange=$('#budget').onchange=()=>update()
 $('#search').oninput=$('#filter').onchange=table
+function refreshReplay(){
+  const active=ready&&report?.review&&!$('#save').disabled
+  const dirty=active&&currentDraft().some((v,i)=>v!==sourceText[i])
+  $('#pack').disabled=!active||dirty
+  $('#replayStatus').textContent=dirty?'Score changed drafts before saving.':''
+}
+for(const id of [...editors,'#cutoff','#rawInventory'])$(id).addEventListener('input',refreshReplay)
+
+function download(name,bytes){
+  const a=make('a','')
+  a.download=name
+  a.href=URL.createObjectURL(new Blob([bytes],{type:'application/json'}))
+  a.click()
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
+$('#pack').onclick=()=>{
+  refreshReplay()
+  if($('#pack').disabled)return
+  const [qrels,baseline,candidate]=sourceText
+  try{
+    const bytes=packReplay({qrels,baseline,candidate,k:report.cutoff,
+      threshold:report.threshold,budget:report.budget,
+      inventory:data.inventorySource==='external'?data.inventory:undefined})
+    download('rankshift-replay.json',bytes)
+  }catch(e){$('#replayStatus').textContent=e.message}
+}
+$('#replayFile').onchange=e=>{
+  const file=e.target.files[0]
+  if(!file)return
+  e.target.value=''
+  const snapshot=()=>[...currentDraft(),$('#limit').value,$('#budget').value]
+  const initial=snapshot()
+  let replay
+  return loadScores(async()=>{
+    if(file.size>2000000)throw Error('Replay exceeds 2 MB')
+    replay=readReplay(await file.arrayBuffer())
+    return replay.comparison
+  },'Replay · nDCG@',true,()=>{
+    if(snapshot().some((v,i)=>v!==initial[i]))throw Error('Draft changed during import')
+    const {qrels,baseline,candidate,k,groups,threshold,budget}=replay.input
+    editors.forEach((id,i)=>$(id).value=[qrels,baseline,candidate][i])
+    $('#rawInventory').value=groups===null?'':JSON.stringify(groups)
+    $('#cutoff').value=k
+    $('#limit').value=threshold
+    $('#budget').value=budget
+    sourceText=currentDraft()
+  })
+}
 $('#save').onclick=()=>{
-  if(!report)return
-  const a=make('a','');a.download='audit.json'
-  a.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}))
-  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+  if(!ready||!report||$('#save').disabled)return
+  download('audit.json',JSON.stringify({...report,scenario:stress(report,$('#shift').valueAsNumber/100)},null,2))
 }
 reset()
 </script></html>
