@@ -68,6 +68,18 @@ function exercise(){
       get('budget').value=1
       get('budget').onchange()
       check(get('decision').textContent.includes('WITHIN BUDGET'),'tie budget')
+      check(get('pairName').textContent.includes('document blog'),'review identity')
+      check(get('simulated').textContent==='+0.1290','regrade simulation')
+      get('stage').click()
+      check(get('draftStatus').textContent.includes('nonnegative'),'empty grade')
+      get('grade').value=3
+      get('stage').click()
+      check(get('judged').value.endsWith('reset 0 blog 3'),'draft grade')
+      get('stage').click()
+      check(get('draftStatus').textContent.includes('Draft changed'),'duplicate draft')
+      get('scoreRuns').click()
+      await new Promise(resolve=>setTimeout(resolve,10))
+      check(get('reviewBody').hidden,'queue not cleared')
       get('after').value='bad run'
       get('scoreRuns').click()
       check(get('save').disabled,'invalid run allowed export')

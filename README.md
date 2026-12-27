@@ -220,3 +220,36 @@ Across 3,000 synthetic pairs of signed adjacent 20-digit coefficients
 and equivalent spellings, binary64 disagreed on 2,000 top-one scores.
 The decimal comparator agreed on all 3,000. These cases deliberately
 concentrate on rounding boundaries.
+
+### Which document should a reviewer judge next?
+
+Run `node runs.mjs --example` or choose **Score runs** in the browser.
+For the synthetic query `reset`, the candidate returns an unjudged
+document named `blog` in a tie across the cutoff. The observed query
+difference is −0.08688. Giving that document grade 3 in both runs
+would move the difference to +0.12895.
+
+**Inspect query** links the scenario to the observed scores. To test the
+example, enter 3, choose **Add to draft**, then **Score runs** again.
+The verdict changes from REVIEW to WITHIN BUDGET. Only enter a real grade
+after reviewing the document independently. The scenario is a sensitivity
+check. It cannot estimate the probability that a document is relevant.
+
+For each query, the scorer collects unjudged documents that can appear in
+the top k. A tied document gets the sum of the available position discounts
+divided by the entire tie size. One hypothetical judgment applies to both
+systems, including when they rank the same document in different positions.
+The assumed grade is the highest observed across all queries, or 1 if all
+grades are zero. Inserting this grade at the top of the ideal ranking gives
+a shared new denominator. Reusing it avoids a complete rescore per document.
+
+The raw report's `review` field includes the total count and up to 100
+query-document pairs ordered by absolute change in the expected score
+difference. Explicit zeros are judged. Documents below the cutoff in both
+runs are excluded unless a tie reaches the cutoff. The export includes
+document IDs, so use synthetic or public identifiers for shared reports.
+
+`node --test review.test.mjs` checks 457 one-document scenarios against full
+rescoring, including ties. Another case checks deterministic selection
+from 2,001 missing judgments. The original release rule uses observed
+judgments only. Multiple hypothetical changes cannot be added together.

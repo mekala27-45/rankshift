@@ -50,6 +50,12 @@ textarea{display:block;width:100%;margin-top:6px;height:10rem;background:#070f1b
 #bounds{font-size:14px;color:#c9d9f4}#scoreRuns{background:var(--mint);color:#082725}
 #tiePolicy{border-left:3px solid #ffda86;padding:4px 10px;margin-top:14px;font-size:14px}
 #tiePolicy button{display:block;margin-top:9px}
+#queue{border-top:2px solid #ffda86;padding:18px 0}
+#queue h2,#queue h3{margin:0;overflow-wrap:anywhere}
+#case{display:flex;gap:18px;flex-wrap:wrap;align-items:center;padding:18px;margin:14px 0;background:#14223b}
+#case h3{flex:1 1 240px;min-width:0}
+.scenario{font-size:13px;color:var(--muted)}
+#actual{color:var(--mint)}#simulated{color:#ffda86}
 </style>
 <nav><b>Rankshift</b><a href="https://github.com/mekala27-45/rankshift">Source ↗</a></nav>
 <main><header><div><small id="source"></small><h1>Which queries got worse?</h1></div>
@@ -78,6 +84,22 @@ textarea{display:block;width:100%;margin-top:6px;height:10rem;background:#070f1b
 <label>Allowed count <input id="budget" type="number" min="0" value="0"></label><output id="decision"></output></div>
 <div id="summary"></div>
 <div id="tiePolicy" role="status" hidden></div></section></aside></div>
+<section id="queue" hidden aria-labelledby="queueTitle">
+  <div class="row"><h2 id="queueTitle">Which missing judgment matters most?</h2><small id="queueCount"></small></div>
+  <p id="assumption"></p>
+  <div id="reviewBody">
+    <div class="row"><button id="backLabel">Previous</button>
+      <button id="nextLabel">Next</button><button id="inspectLabel">Inspect query</button></div>
+    <div id="case" aria-live="polite">
+      <h3 id="pairName"></h3>
+      <div class="scenario">Observed change <strong id="actual"></strong></div>
+      <div class="scenario">Hypothetical change <strong id="simulated"></strong></div>
+    </div>
+    <p>Review the document independently. To record a judgment, enter a grade, add it to the draft and choose Score runs. The scenario never supplies a label automatically.</p>
+    <div class="row"><label>Grade <input type="number" min="0" step="1" id="grade"></label>
+      <button id="stage">Add to draft</button><span role="status" id="draftStatus"></span></div>
+  </div>
+</section>
 <section id="mix" aria-labelledby="mixTitle">
  <div><small>Scenario / query groups</small><h2 id="mixTitle">Can a change in traffic erase the gain?</h2>
  <p>Move traffic from groups that gained most to those that gained least. Each group can grow to twice its original share. Scores within each group stay fixed.</p>
@@ -145,6 +167,7 @@ $('#cross').onclick=()=>{
   drawMix()
 }
 function render() {
+  showReview()
   drawMix()
   const r=report
   $('#source').textContent=label+' / '+r.total+' queries' + (r.coverage?' · inventory matched':' · inventory unchecked')
@@ -280,6 +303,7 @@ function lock(message){
   $('#error').textContent=message
   $('#save').disabled=true
   $('#tiePolicy').hidden=true
+  $('#queue').hidden=true
   $('#decision').textContent='NO DECISION'
   $('#decision').style.background='#f8d3bd'
 }
@@ -308,6 +332,7 @@ async function loadScores(read,name,raw=false){
     // Never enable policy edits on a rejected import.
     audit(next.pairs,0.1,0,next.inventory)
     evidence=new Map(raw?next.evidence.map(item=>[item.id,item]):[])
+    reviewIndex=0
     data=next
     label=name
     selected=null
@@ -342,6 +367,54 @@ $('#file').onchange=e=>{
   },'Local scores')
 }
 const editors=['#judged','#before','#after']
+let reviewIndex=0, sourceText
+const currentDraft=()=>[...editors.map(id=>$(id).value),$('#cutoff').value]
+function showReview(){
+  const queue=report.review
+  $('#queue').hidden=!queue
+  if(!queue)return
+  const {grade,total,items}=queue
+  $('#reviewBody').hidden=!items.length
+  $('#queueCount').textContent=total? (reviewIndex+1)+' of '+items.length+' shown · '+total+' missing':'All retrieved top positions judged'
+  $('#assumption').textContent=total?
+    'What if one document earned grade '+grade+' in both runs? Ordered by absolute effect on the expected query score difference. The release verdict stays unchanged.':
+    'No missing judgments at this cutoff, including ties.'
+  if(!total)return
+  const item=items[reviewIndex]
+  $('#grade').value=''
+  $('#draftStatus').textContent=''
+  $('#pairName').textContent='Query '+item.id+' / document '+item.doc
+  $('#actual').textContent=fmt(item.observed)
+  $('#simulated').textContent=fmt(item.simulated)
+  $('#backLabel').disabled=reviewIndex===0
+  $('#nextLabel').disabled=reviewIndex===items.length-1
+}
+$('#backLabel').onclick=()=>{reviewIndex--;showReview()}
+$('#nextLabel').onclick=()=>{reviewIndex++;showReview()}
+$('#inspectLabel').onclick=()=>{
+  selected=report.review.items[reviewIndex].id
+  $('#filter').selectedIndex=4
+  $('#search').value=''
+  table()
+  $('#inspect').scrollIntoView({block:'center'})
+}
+$('#stage').onclick=()=>{
+  const status=$('#draftStatus'),grade=$('#grade').valueAsNumber
+  if(!ready||!report?.review||currentDraft().some((value,i)=>value!==sourceText[i])){
+    status.textContent='Draft changed. Score the current runs before adding another grade.'
+    return
+  }
+  if(!Number.isSafeInteger(grade)||grade<0){
+    status.textContent='Enter a nonnegative integer grade.'
+    return
+  }
+  const {id,doc}=report.review.items[reviewIndex]
+  const line=id+' 0 '+doc+' '+grade
+  $('#judged').value=$('#judged').value.trimEnd()+'\n'+line
+  status.textContent='Added to draft. Score runs to refresh the comparison.'
+  $('#raw').open=true
+  $('#scoreRuns').focus()
+}
 function restoreRuns(){
   editors.forEach((id,i)=>$(id).value=example[i])
   $('#cutoff').value=2
@@ -349,6 +422,7 @@ function restoreRuns(){
 restoreRuns()
 $('#restoreRuns').onclick=restoreRuns
 $('#scoreRuns').onclick=()=>{
+  sourceText=currentDraft()
   const k=$('#cutoff').valueAsNumber
   loadScores(()=>compareRuns(...editors.map(id=>$(id).value),k),'Local runs · nDCG@'+k,true)
 }

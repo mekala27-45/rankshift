@@ -62,7 +62,46 @@ function parse(text, name, judgments=false) {
 }
 
 const discount=i=>1/Math.log2(i+2)
-function evaluate(run,labels,k,ideal){
+// A missing document in a tie gets the average discount across all its
+// possible positions, including zero for positions outside k.
+function addExposure(sorted,start,end,weight,labels,missing,side){
+  for(let i=start;i<end;i++){
+    const doc=sorted[i][0]
+    if(labels.has(doc))continue
+    if(!missing.has(doc))missing.set(doc,{base:0,candidate:0})
+    missing.get(doc)[side]=weight/(end-start)
+  }
+}
+
+function orderImpact(a,b){
+  const delta=Math.abs(b.change)-Math.abs(a.change)
+  if(delta)return delta
+  if(a.id!==b.id)return a.id<b.id?-1:1
+  return a.doc===b.doc?0:a.doc<b.doc?-1:1
+}
+
+function rankMissing(queue,missing,id,grades,k,ideal,base,candidate){
+  if(!missing.size)return
+  // Simulate one extra top-grade judgment. The new ideal is common to
+  // every document in this query. Reuse it instead of sorting per document.
+  const grade=queue.grade
+  const newIdeal=[grade,...grades.slice(0,k-1)].reduce((s,g,i)=>s+g*discount(i),0)
+  const observed=candidate.score-base.score
+  for(const [doc,weights] of missing){
+    const simulatedBase=Math.min(1,(base.score*ideal+grade*weights.base)/newIdeal)
+    const simulatedCandidate=Math.min(1,(candidate.score*ideal+grade*weights.candidate)/newIdeal)
+    const simulated=simulatedCandidate-simulatedBase
+    queue.total++
+    queue.items.push({id,doc,observed,simulated,change:simulated-observed})
+    // Keep the export bounded even if an entire large run ties at rank one.
+    if(queue.items.length===1000){
+      queue.items.sort(orderImpact)
+      queue.items.length=100
+    }
+  }
+}
+
+function evaluate(run,labels,k,ideal,missing,side){
   const sorted=[...run].sort((a,b)=>compareScores(b[1],a[1]))
   // Count distinct score boundaries lost to rounding within this query.
   let collapsedBoundaries=0
@@ -82,12 +121,15 @@ function evaluate(run,labels,k,ideal){
     let unknown=0
     for(let j=start;j<end;j++)if(!labels.has(sorted[j][0]))unknown++
     unjudged+=slots*unknown/gains.length
+    let weightSum=0
     for(let i=0;i<slots;i++){
       const weight=discount(start+i)
+      weightSum+=weight
       expected+=mean*weight
       low+=gains[i]*weight
       high+=gains[gains.length-1-i]*weight
     }
+    if(unknown)addExposure(sorted,start,end,weightSum,labels,missing,side)
   }
   const normalize=x=>ideal?Math.min(1,x/ideal):0
   return {score:normalize(expected),low:normalize(low),high:normalize(high),unjudged,tiedSlots,collapsedBoundaries}
@@ -102,17 +144,24 @@ export function compareRuns(qrels,baseline,candidate,k=10){
       throw Error('Each run must contain exactly the judged queries')
   }
   const pairs=[], inventory=[], evidence=[]
+  const review={grade:1,total:0,items:[]}
+  for(const docs of labels.values()){
+    for(const grade of docs.values())review.grade=Math.max(review.grade,grade)
+  }
   for(const id of [...labels.keys()].sort()){
     const docs=labels.get(id)
-    const ideal=[...docs.values()].sort((x,y)=>y-x).slice(0,k)
-      .reduce((sum,g,i)=>sum+g*discount(i),0)
-    const base=evaluate(a.get(id),docs,k,ideal)
-    const next=evaluate(b.get(id),docs,k,ideal)
+    const grades=[...docs.values()].sort((x,y)=>y-x).slice(0,k)
+    const ideal=grades.reduce((sum,g,i)=>sum+g*discount(i),0)
+    const missing=new Map()
+    const base=evaluate(a.get(id),docs,k,ideal,missing,'base')
+    const next=evaluate(b.get(id),docs,k,ideal,missing,'candidate')
+    rankMissing(review,missing,id,grades,k,ideal,base,next)
     pairs.push({id,base:base.score,candidate:next.score})
     inventory.push([id])
     evidence.push({id,ideal,base,candidate:next})
   }
-  return {pairs,inventory,k,evidence}
+  review.items=review.items.sort(orderImpact).slice(0,100)
+  return {pairs,inventory,k,evidence,review}
 }
 
 // Synthetic help-center queries. The first has a tie across rank two.
@@ -138,7 +187,7 @@ export function auditComparison(comparison, threshold, budget) {
   const possible = guaranteed + sensitive.length
   const verdict = guaranteed > report.budget ? 'HOLD' :
     possible > report.budget ? 'REVIEW' : 'WITHIN BUDGET'
-  return {...report, expectedDecision:report.decision, decision:verdict, cutoff:k, evidence,
+  return {...report, expectedDecision:report.decision, decision:verdict, cutoff:k, evidence, review:comparison.review,
     tiePolicy:{guaranteed, possible, sensitive}}
 }
 
